@@ -24,6 +24,7 @@ export type AcceptedOcasieCard = {
   amountRon: number | null;
   paidAt: string | null;
   paymentId: string | null;
+  stripeTestMode: boolean;
 };
 
 const initialState: OcasieDecisionState = { error: null };
@@ -82,6 +83,7 @@ export function AcceptedOcasiePayments({
             statusLabel={item.statusLabel}
             amountRon={item.amountRon}
             paidAt={item.paidAt}
+            stripeTestMode={item.stripeTestMode}
           />
           {item.paymentId ? (
             <CancelTestPaymentButton tripId={tripId} paymentId={item.paymentId} />

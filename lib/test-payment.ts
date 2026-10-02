@@ -1,7 +1,8 @@
 import { isIsoDate } from "@/lib/format";
 
-/** Local TEST ledger. Never a card charge or a payout. */
+/** TEST ledger. Stripe Checkout, when configured, is test mode only and never a payout. */
 export const TEST_PAYMENT_LABEL = "TEST" as const;
+export const STRIPE_TEST_MODE_LABEL = "TEST MODE" as const;
 export const PAID_STATUS = "Achitat (test)" as const;
 export const UNPAID_STATUS = "Neachitat" as const;
 export const CANCELLED_STATUS = "Anulat" as const;
@@ -9,7 +10,10 @@ export const CANCELLED_STATUS = "Anulat" as const;
 export const PAYMENT_SUBJECTS = ["boarding", "ocazie"] as const;
 export type PaymentSubject = (typeof PAYMENT_SUBJECTS)[number];
 
-export type StoredPaymentStatus = typeof PAID_STATUS | typeof CANCELLED_STATUS;
+export type StoredPaymentStatus =
+  | typeof PAID_STATUS
+  | typeof CANCELLED_STATUS
+  | typeof UNPAID_STATUS;
 export type ShownPaymentStatus = typeof PAID_STATUS | typeof UNPAID_STATUS;
 
 export const OCASIE_DEFAULT_RON = 15;
@@ -23,6 +27,7 @@ const OCASIE_ID_PATTERN =
   /^ocazie-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 const ISO_INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const STRIPE_SESSION_ID_PATTERN = /^cs_test_[A-Za-z0-9]{8,200}$/;
 
 export type TestPayment = {
   id: string;
@@ -34,9 +39,15 @@ export type TestPayment = {
   amountRon: number;
   headcount: number;
   status: StoredPaymentStatus;
-  paidAt: string;
+  paidAt: string | null;
   cancelledAt: string | null;
+  /** Checkout Session id. Null on the local TEST path and before a session exists. */
+  stripeSessionId: string | null;
 };
+
+export function isStripeSessionId(value: string): boolean {
+  return STRIPE_SESSION_ID_PATTERN.test(value);
+}
 
 export function isPaymentSubject(value: string): value is PaymentSubject {
   return (PAYMENT_SUBJECTS as readonly string[]).includes(value);
@@ -127,6 +138,7 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
     status,
     paidAt,
     cancelledAt,
+    stripeSessionId,
   } = value;
   if (typeof id !== "string" || !PAYMENT_ID_PATTERN.test(id)) {
     return false;
@@ -152,6 +164,12 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
   if (typeof headcount !== "number" || !isPaymentHeadcount(subject, headcount)) {
     return false;
   }
+  if (!isSessionField(stripeSessionId)) {
+    return false;
+  }
+  if (status === UNPAID_STATUS) {
+    return paidAt === null && cancelledAt === null;
+  }
   if (status !== PAID_STATUS && status !== CANCELLED_STATUS) {
     return false;
   }
@@ -164,11 +182,37 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
   return typeof cancelledAt === "string" && isIsoInstant(cancelledAt);
 }
 
+/** Accept a ledger row. Older rows omit stripeSessionId and are treated as local TEST. */
+export function storedTestPayment(value: unknown): TestPayment | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const candidate = {
+    id: value.id,
+    label: value.label,
+    subject: value.subject,
+    subjectId: value.subjectId,
+    tripId: value.tripId,
+    date: value.date,
+    amountRon: value.amountRon,
+    headcount: value.headcount,
+    status: value.status,
+    paidAt: value.paidAt,
+    cancelledAt: value.cancelledAt,
+    stripeSessionId: value.stripeSessionId === undefined ? null : value.stripeSessionId,
+  };
+  return isStoredTestPayment(candidate) ? candidate : null;
+}
+
 function subjectIdMatches(subject: PaymentSubject, subjectId: string): boolean {
   if (subject === "boarding") {
     return BOARDING_ID_PATTERN.test(subjectId);
   }
   return OCASIE_ID_PATTERN.test(subjectId);
+}
+
+function isSessionField(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && isStripeSessionId(value));
 }
 
 function isIsoInstant(value: string): boolean {

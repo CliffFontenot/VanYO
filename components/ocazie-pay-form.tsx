@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { payOcasie, type OcasiePayState } from "@/app/ocasie/actions";
-import { TestBadge } from "@/components/test-badge";
+import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
 import { OCASIE_DEFAULT_RON, PAYMENT_RON_MAX } from "@/lib/test-payment";
 
@@ -13,10 +13,14 @@ export function OcasiePayForm({
   ocasieId,
   paidAmountRon,
   paidAt,
+  stripeEnabled,
+  paymentCancelled,
 }: {
   ocasieId: string;
   paidAmountRon: number | null;
   paidAt: string | null;
+  stripeEnabled: boolean;
+  paymentCancelled: boolean;
 }) {
   const initialState: OcasiePayState = {
     error: null,
@@ -31,11 +35,16 @@ export function OcasiePayForm({
   return (
     <form action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Plată test</h2>
+        <h2 className="font-display text-2xl leading-none text-pine-deep">
+          {stripeEnabled ? "Plată" : "Plată test"}
+        </h2>
         <TestBadge />
+        {stripeEnabled ? <TestModeBadge /> : null}
       </div>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Confirmă prețul în RON. Butonul nu apelează o rețea de carduri și nu încasează bani.
+        {stripeEnabled
+          ? "Confirmă prețul în RON. Serverul trimite suma la Stripe Checkout, în TEST MODE."
+          : "Confirmă prețul în RON. Butonul nu apelează o rețea de carduri și nu încasează bani."}
       </p>
       <input type="hidden" name="ocazieId" value={ocasieId} />
       <div className="mt-4">
@@ -61,6 +70,11 @@ export function OcasiePayForm({
           {state.error}
         </p>
       ) : null}
+      {paymentCancelled && !state.paid ? (
+        <p role="status" className="mt-3 text-sm font-medium text-ink">
+          Ai anulat plata. Statusul rămâne Neachitat.
+        </p>
+      ) : null}
       {state.paid && amount !== null && when ? (
         <p role="status" className="mt-3 text-sm font-medium text-pine">
           Achitat (test) · {formatRon(amount)} · {formatDateTimeRo(when)}
@@ -71,7 +85,7 @@ export function OcasiePayForm({
         disabled={pending}
         className="mt-4 h-12 w-full rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep disabled:opacity-60"
       >
-        Plătesc în app (test)
+        {stripeEnabled ? "Plătește" : "Plătesc în app (test)"}
       </button>
     </form>
   );

@@ -5,10 +5,13 @@ import {
   CANCELLED_STATUS,
   PAID_STATUS,
   TEST_PAYMENT_LABEL,
+  UNPAID_STATUS,
   isPaymentHeadcount,
   isStoredTestPayment,
+  isStripeSessionId,
   paidHeadcountForTrip,
   parsePaymentRon,
+  storedTestPayment,
   type PaymentSubject,
   type TestPayment,
 } from "@/lib/test-payment";
@@ -20,6 +23,15 @@ let writeQueue: Promise<void> = Promise.resolve();
 export type SavePaymentResult =
   | { ok: true; payment: TestPayment }
   | { ok: false; reason: "full" };
+
+export type UnpaidCheckoutResult =
+  | { ok: true; payment: TestPayment }
+  | { ok: false; reason: "full" }
+  | { ok: false; reason: "paid"; payment: TestPayment };
+
+export type MarkStripeResult =
+  | { ok: true; payment: TestPayment }
+  | { ok: false; reason: "missing" | "mismatch" | "full" | "cancelled" };
 
 export async function readPayments(): Promise<TestPayment[]> {
   await connection();
@@ -35,14 +47,7 @@ export async function saveTestPayment(input: {
   headcount: number;
   capacity: number;
 }): Promise<SavePaymentResult> {
-  if (
-    !isPaymentHeadcount(input.subject, input.headcount) ||
-    parsePaymentRon(String(input.amountRon)) !== input.amountRon ||
-    !Number.isInteger(input.capacity) ||
-    input.capacity < 0
-  ) {
-    throw new Error("Payment is invalid.");
-  }
+  assertPaymentInput(input);
 
   let result: SavePaymentResult | undefined;
   await enqueue(async () => {
@@ -70,6 +75,7 @@ export async function saveTestPayment(input: {
       status: PAID_STATUS,
       paidAt: new Date().toISOString(),
       cancelledAt: null,
+      stripeSessionId: null,
     };
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
@@ -85,6 +91,184 @@ export async function saveTestPayment(input: {
 
   if (!result) {
     throw new Error("Payment was not saved.");
+  }
+  return result;
+}
+
+/** Neachitat row for Stripe. Seats stay put until the success page marks Achitat. */
+export async function saveUnpaidCheckout(input: {
+  subject: PaymentSubject;
+  subjectId: string;
+  tripId: string;
+  date: string;
+  amountRon: number;
+  headcount: number;
+  capacity: number;
+}): Promise<UnpaidCheckoutResult> {
+  assertPaymentInput(input);
+
+  let result: UnpaidCheckoutResult | undefined;
+  await enqueue(async () => {
+    const payments = await readPaymentsFromDisk();
+    const index = payments.findIndex(
+      (payment) => payment.subject === input.subject && payment.subjectId === input.subjectId,
+    );
+    const current = index >= 0 ? payments[index] : undefined;
+    if (current?.status === PAID_STATUS) {
+      result = { ok: false, reason: "paid", payment: current };
+      return;
+    }
+
+    const except = { subject: input.subject, subjectId: input.subjectId };
+    const taken = paidHeadcountForTrip(payments, input.tripId, input.date, except);
+    if (taken + input.headcount > input.capacity) {
+      result = { ok: false, reason: "full" };
+      return;
+    }
+
+    const sameDraft =
+      current?.status === UNPAID_STATUS &&
+      current.tripId === input.tripId &&
+      current.date === input.date &&
+      current.amountRon === input.amountRon &&
+      current.headcount === input.headcount;
+    const payment: TestPayment = {
+      id: current?.id ?? `pay-${crypto.randomUUID()}`,
+      label: TEST_PAYMENT_LABEL,
+      subject: input.subject,
+      subjectId: input.subjectId,
+      tripId: input.tripId,
+      date: input.date,
+      amountRon: input.amountRon,
+      headcount: input.headcount,
+      status: UNPAID_STATUS,
+      paidAt: null,
+      cancelledAt: null,
+      stripeSessionId: sameDraft ? current.stripeSessionId : null,
+    };
+    if (!isStoredTestPayment(payment)) {
+      throw new Error("Payment is invalid.");
+    }
+    if (index >= 0) {
+      payments[index] = payment;
+    } else {
+      payments.push(payment);
+    }
+    await writePayments(payments);
+    result = { ok: true, payment };
+  });
+
+  if (!result) {
+    throw new Error("Payment was not saved.");
+  }
+  return result;
+}
+
+export async function attachStripeSession(
+  paymentId: string,
+  sessionId: string,
+): Promise<TestPayment | null> {
+  if (!isStripeSessionId(sessionId)) {
+    return null;
+  }
+
+  let result: TestPayment | null | undefined;
+  await enqueue(async () => {
+    const payments = await readPaymentsFromDisk();
+    const index = payments.findIndex((payment) => payment.id === paymentId);
+    const current = index >= 0 ? payments[index] : undefined;
+    if (!current || current.status !== UNPAID_STATUS) {
+      result = null;
+      return;
+    }
+    const payment: TestPayment = {
+      ...current,
+      label: TEST_PAYMENT_LABEL,
+      stripeSessionId: sessionId,
+    };
+    if (!isStoredTestPayment(payment)) {
+      throw new Error("Payment is invalid.");
+    }
+    payments[index] = payment;
+    await writePayments(payments);
+    result = payment;
+  });
+
+  if (result === undefined) {
+    throw new Error("Payment was not updated.");
+  }
+  return result;
+}
+
+/** Flip Neachitat to Achitat only when the stored session and server amount still match. */
+export async function markStripePaymentAchitat(input: {
+  paymentId: string;
+  sessionId: string;
+  amountRon: number;
+  headcount: number;
+  capacity: number;
+}): Promise<MarkStripeResult> {
+  if (
+    !isStripeSessionId(input.sessionId) ||
+    parsePaymentRon(String(input.amountRon)) !== input.amountRon ||
+    !Number.isInteger(input.capacity) ||
+    input.capacity < 0
+  ) {
+    return { ok: false, reason: "mismatch" };
+  }
+
+  let result: MarkStripeResult | undefined;
+  await enqueue(async () => {
+    const payments = await readPaymentsFromDisk();
+    const index = payments.findIndex((payment) => payment.id === input.paymentId);
+    const current = index >= 0 ? payments[index] : undefined;
+    if (!current) {
+      result = { ok: false, reason: "missing" };
+      return;
+    }
+    if (
+      current.stripeSessionId !== input.sessionId ||
+      current.amountRon !== input.amountRon ||
+      current.headcount !== input.headcount
+    ) {
+      result = { ok: false, reason: "mismatch" };
+      return;
+    }
+    if (current.status === CANCELLED_STATUS) {
+      result = { ok: false, reason: "cancelled" };
+      return;
+    }
+    if (current.status === PAID_STATUS) {
+      result = { ok: true, payment: current };
+      return;
+    }
+
+    const taken = paidHeadcountForTrip(payments, current.tripId, current.date, {
+      subject: current.subject,
+      subjectId: current.subjectId,
+    });
+    if (taken + current.headcount > input.capacity) {
+      result = { ok: false, reason: "full" };
+      return;
+    }
+
+    const payment: TestPayment = {
+      ...current,
+      label: TEST_PAYMENT_LABEL,
+      status: PAID_STATUS,
+      paidAt: new Date().toISOString(),
+      cancelledAt: null,
+    };
+    if (!isStoredTestPayment(payment)) {
+      throw new Error("Payment is invalid.");
+    }
+    payments[index] = payment;
+    await writePayments(payments);
+    result = { ok: true, payment };
+  });
+
+  if (!result) {
+    throw new Error("Payment was not updated.");
   }
   return result;
 }
@@ -105,6 +289,10 @@ export async function cancelTestPaymentRecord(
     }
     if (current.status === CANCELLED_STATUS) {
       result = { ok: false, reason: "already" };
+      return;
+    }
+    if (current.status !== PAID_STATUS) {
+      result = { ok: false, reason: "missing" };
       return;
     }
     const payment: TestPayment = {
@@ -153,10 +341,11 @@ function parsePayments(raw: string): TestPayment[] {
   }
   const bySubject = new Map<string, TestPayment>();
   for (const item of parsed.payments) {
-    if (!isStoredTestPayment(item)) {
+    const payment = storedTestPayment(item);
+    if (!payment) {
       continue;
     }
-    bySubject.set(`${item.subject}:${item.subjectId}`, item);
+    bySubject.set(`${payment.subject}:${payment.subjectId}`, payment);
   }
   return [...bySubject.values()];
 }
@@ -168,6 +357,22 @@ function enqueue(task: () => Promise<void>): Promise<void> {
     () => undefined,
   );
   return run;
+}
+
+function assertPaymentInput(input: {
+  subject: PaymentSubject;
+  headcount: number;
+  amountRon: number;
+  capacity: number;
+}): void {
+  if (
+    !isPaymentHeadcount(input.subject, input.headcount) ||
+    parsePaymentRon(String(input.amountRon)) !== input.amountRon ||
+    !Number.isInteger(input.capacity) ||
+    input.capacity < 0
+  ) {
+    throw new Error("Payment is invalid.");
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

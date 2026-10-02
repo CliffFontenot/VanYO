@@ -75,6 +75,7 @@ export default async function DrivePage(props: DrivePageProps) {
         amountRon: null,
         paidAt: null,
         paymentId: null,
+        stripeTestMode: false,
       };
     }
     return {
@@ -85,6 +86,7 @@ export default async function DrivePage(props: DrivePageProps) {
       amountRon: payment.amountRon,
       paidAt: payment.paidAt,
       paymentId: payment.id,
+      stripeTestMode: payment.stripeSessionId !== null,
     };
   });
   const waiting = waitingForTrip(trip, boardings).map((stop) => ({
@@ -103,6 +105,7 @@ export default async function DrivePage(props: DrivePageProps) {
           amountRon: trip.priceRon,
           paidAt: null,
           paymentId: null,
+          stripeTestMode: false,
         };
       }
       return {
@@ -112,6 +115,7 @@ export default async function DrivePage(props: DrivePageProps) {
         amountRon: payment.amountRon,
         paidAt: payment.paidAt,
         paymentId: payment.id,
+        stripeTestMode: payment.stripeSessionId !== null,
       };
     }),
   }));

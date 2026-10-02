@@ -43,6 +43,7 @@ export type DriveView = {
       amountRon: number | null;
       paidAt: string | null;
       paymentId: string | null;
+      stripeTestMode: boolean;
     }[];
   }[];
   status: TripStatus;
@@ -90,6 +91,7 @@ function DriveWaiting({
                       statusLabel={rider.statusLabel}
                       amountRon={rider.amountRon}
                       paidAt={rider.paidAt}
+                      stripeTestMode={rider.stripeTestMode}
                     />
                     {rider.paymentId ? (
                       <CancelTestPaymentButton tripId={tripId} paymentId={rider.paymentId} />

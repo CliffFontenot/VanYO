@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { revalidatePath } from "next/cache";
+import { connection } from "next/server";
+import { TestBadge, TestModeBadge } from "@/components/test-badge";
+import { formatDateTimeRo, formatRon } from "@/lib/format";
+import { confirmStripeReturn } from "@/lib/stripe-checkout";
+
+export const metadata: Metadata = {
+  title: "Plată",
+};
+
+function oneParam(value: string | string[] | undefined): string {
+  return typeof value === "string" ? value : "";
+}
+
+export default async function PayReturnPage(props: {
+  searchParams: Promise<{ session_id?: string | string[] }>;
+}) {
+  await connection();
+  const params = await props.searchParams;
+  const result = await confirmStripeReturn(oneParam(params.session_id));
+  if (result.revalidateTripId) {
+    revalidatePath(`/trips/${result.revalidateTripId}`);
+    revalidatePath("/trips");
+    revalidatePath(`/drive/${result.revalidateTripId}`);
+    revalidatePath("/admin");
+  }
+  if (result.revalidateOcasieId) {
+    revalidatePath(`/ocasie/${result.revalidateOcasieId}`);
+  }
+
+  return (
+    <article>
+      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Plată</p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Întoarcere din Stripe</h1>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <TestBadge />
+        <TestModeBadge />
+      </div>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        TEST MODE. Suma este verificată la Stripe. Browserul nu stabilește prețul.
+      </p>
+      {result.paid && result.amountRon !== null && result.paidAt ? (
+        <p role="status" className="mt-4 text-sm font-medium text-pine">
+          Achitat (test) · {formatRon(result.amountRon)} · {formatDateTimeRo(result.paidAt)}
+        </p>
+      ) : (
+        <p role="alert" className="mt-4 text-sm font-medium text-danger">
+          {result.message}
+        </p>
+      )}
+      <Link
+        href={result.returnHref}
+        className="mt-6 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
+      >
+        {result.returnLabel}
+      </Link>
+    </article>
+  );
+}

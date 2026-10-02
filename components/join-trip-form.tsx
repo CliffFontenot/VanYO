@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { joinTrip, type JoinFormState } from "@/app/trips/actions";
-import { TestBadge } from "@/components/test-badge";
+import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
 
 const initialState: JoinFormState = {
@@ -17,10 +17,14 @@ export function JoinTripForm({
   tripId,
   priceRon,
   stops,
+  stripeEnabled,
+  paymentCancelled,
 }: {
   tripId: string;
   priceRon: number;
   stops: { id: string; name: string }[];
+  stripeEnabled: boolean;
+  paymentCancelled: boolean;
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
 
@@ -92,11 +96,19 @@ export function JoinTripForm({
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-muted">Preț loc</p>
           <TestBadge />
+          {stripeEnabled ? <TestModeBadge /> : null}
         </div>
         <p className="mt-1 font-display text-2xl tabular-nums text-pine-deep">{formatRon(priceRon)}</p>
         <p className="mt-2 text-sm leading-6 text-muted">
-          Butonul nu apelează o rețea de carduri și nu încasează bani.
+          {stripeEnabled
+            ? "TEST MODE. Stripe Checkout de test, în RON. Suma o stabilește serverul."
+            : "Butonul nu apelează o rețea de carduri și nu încasează bani."}
         </p>
+        {paymentCancelled && !state.paid ? (
+          <p role="status" className="mt-3 text-sm font-medium text-ink">
+            Ai anulat plata. Statusul rămâne Neachitat.
+          </p>
+        ) : null}
         {state.paid && state.amountRon !== null && state.paidAt ? (
           <p role="status" className="mt-3 text-sm font-medium text-pine">
             Achitat (test) · {formatRon(state.amountRon)} · {formatDateTimeRo(state.paidAt)}
@@ -110,7 +122,7 @@ export function JoinTripForm({
           disabled={pending}
           className="mt-4 h-12 w-full rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep disabled:opacity-60"
         >
-          Plătesc în app (test)
+          {stripeEnabled ? "Plătește" : "Plătesc în app (test)"}
         </button>
       </div>
     </form>

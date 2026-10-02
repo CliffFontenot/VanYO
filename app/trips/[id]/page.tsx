@@ -18,6 +18,7 @@ import { positionForTrip, readPositions } from "@/lib/positions";
 import { readRiderReports } from "@/lib/reports";
 import { boardingStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
+import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import { RIDER_REPORT_NOTE, statusForTrip } from "@/lib/trip-status";
 
 export async function generateMetadata(
@@ -33,6 +34,9 @@ export async function generateMetadata(
 
 export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
   const { id } = await props.params;
+  const search = await props.searchParams;
+  const paymentCancelled = search.plata === "anulata";
+  const stripeEnabled = await isStripeCheckoutEnabled();
   const [trip, reports, statuses, boardings, runs, positions] = await Promise.all([
     getDeparture(id),
     readRiderReports(),
@@ -121,9 +125,14 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         tripId={trip.id}
         priceRon={trip.priceRon}
         stops={stops.map((stop) => ({ id: stop.id, name: stop.name }))}
+        stripeEnabled={stripeEnabled}
+        paymentCancelled={paymentCancelled}
       />
       <p className="mt-4 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-6 text-ink">
-        Acestea sunt date {trip.label}. Plata din app este TEST și nu încasează bani.
+        Acestea sunt date {trip.label}.{" "}
+        {stripeEnabled
+          ? "Plata Stripe este TEST MODE și nu este o încasare live."
+          : "Plata din app este TEST și nu încasează bani."}
       </p>
       <DelayReportForm tripId={trip.id} />
       {/* The rider and driver links look alike; this gets the driver to /drive from here. */}

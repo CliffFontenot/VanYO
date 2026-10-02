@@ -10,7 +10,9 @@ import {
   roundStoredPin,
 } from "@/lib/ocazie";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
-import { saveTestPayment } from "@/lib/payments";
+import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
+import { openStripeCheckout } from "@/lib/stripe-checkout";
+import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import { acceptOcasie, ignoreOcasie, readOcasie, saveOcasie } from "@/lib/ocasii";
 import { parsePaymentRon } from "@/lib/test-payment";
 import { POSITION_NOT_RUNNING_ERROR } from "@/lib/phone-position";
@@ -142,6 +144,10 @@ export async function payOcasie(
     return { ...previous, error: "Cursa nu există." };
   }
 
+  if (await isStripeCheckoutEnabled()) {
+    return payOcasieWithStripe(previous, request.id, request.headcount, trip.id, trip.date, amountRon, capacity);
+  }
+
   const result = await saveTestPayment({
     subject: "ocazie",
     subjectId: request.id,
@@ -167,4 +173,45 @@ export async function payOcasie(
     amountRon: result.payment.amountRon,
     paidAt: result.payment.paidAt,
   };
+}
+
+async function payOcasieWithStripe(
+  previous: OcasiePayState,
+  ocasieId: string,
+  headcount: number,
+  tripId: string,
+  date: string,
+  amountRon: number,
+  capacity: number,
+): Promise<OcasiePayState> {
+  const draft = await saveUnpaidCheckout({
+    subject: "ocazie",
+    subjectId: ocasieId,
+    tripId,
+    date,
+    amountRon,
+    headcount,
+    capacity,
+  });
+  if (!draft.ok) {
+    if (draft.reason === "paid" && draft.payment.paidAt) {
+      return {
+        error: null,
+        paid: true,
+        amountRon: draft.payment.amountRon,
+        paidAt: draft.payment.paidAt,
+      };
+    }
+    return { ...previous, error: "Nu sunt destule locuri libere." };
+  }
+
+  const opened = await openStripeCheckout({
+    payment: draft.payment,
+    productName: "Ocazie Drum Bun",
+    cancelPath: `/ocasie/${ocasieId}?plata=anulata`,
+  });
+  if (!opened.ok) {
+    return { ...previous, error: opened.message };
+  }
+  redirect(opened.url);
 }

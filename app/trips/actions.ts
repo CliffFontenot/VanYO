@@ -1,9 +1,12 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
-import { saveTestPayment } from "@/lib/payments";
+import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
+import { openStripeCheckout } from "@/lib/stripe-checkout";
+import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import type { PhoneFix } from "@/lib/phone-position";
 import { positionForTrip, readPositions } from "@/lib/positions";
 import { addRiderReport } from "@/lib/reports";
@@ -71,6 +74,9 @@ export async function joinTrip(
     return unpaid({ error: "Numele este prea lung." });
   }
   if (intent === "pay") {
+    if (await isStripeCheckoutEnabled()) {
+      return payListedSeatWithStripe(trip, name);
+    }
     return payListedSeat(trip, name);
   }
   if (intent !== "join") {
@@ -94,6 +100,51 @@ export async function joinTrip(
   revalidatePath(`/drive/${trip.id}`);
   refresh();
   return { error: null, saved: true, paid: false, amountRon: null, paidAt: null };
+}
+
+async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFormState> {
+  const boardings = await readBoardings();
+  const boarding = boardingForName(boardings, trip.id, trip.date, name);
+  if (!boarding) {
+    return unpaid({ error: "Mai întâi apasă Vin cu cursa asta." });
+  }
+
+  const capacity = await tripSeatCapacity(trip.id);
+  if (capacity === null) {
+    return unpaid({ error: "Cursa nu există." });
+  }
+
+  const draft = await saveUnpaidCheckout({
+    subject: "boarding",
+    subjectId: boarding.id,
+    tripId: trip.id,
+    date: trip.date,
+    amountRon: trip.priceRon,
+    headcount: 1,
+    capacity,
+  });
+  if (!draft.ok) {
+    if (draft.reason === "paid" && draft.payment.paidAt) {
+      return {
+        error: null,
+        saved: true,
+        paid: true,
+        amountRon: draft.payment.amountRon,
+        paidAt: draft.payment.paidAt,
+      };
+    }
+    return unpaid({ error: "Nu sunt destule locuri libere." });
+  }
+
+  const opened = await openStripeCheckout({
+    payment: draft.payment,
+    productName: "Loc Drum Bun",
+    cancelPath: `/trips/${trip.id}?plata=anulata`,
+  });
+  if (!opened.ok) {
+    return unpaid({ error: opened.message });
+  }
+  redirect(opened.url);
 }
 
 async function payListedSeat(trip: Trip, name: string): Promise<JoinFormState> {

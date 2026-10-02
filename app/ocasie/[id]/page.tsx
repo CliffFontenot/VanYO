@@ -8,10 +8,12 @@ import { formatPeople } from "@/lib/format";
 import { acceptedTripName, nearestLegLabel, OCASIE_STATUS_LABEL, pinSourceLabel } from "@/lib/ocazie";
 import { readOcasie } from "@/lib/ocasii";
 import { readPayments } from "@/lib/payments";
+import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import { paidRecordFor } from "@/lib/test-payment";
 
 type OcasiePageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ plata?: string | string[] }>;
 };
 
 export async function generateMetadata(props: OcasiePageProps): Promise<Metadata> {
@@ -25,6 +27,9 @@ export async function generateMetadata(props: OcasiePageProps): Promise<Metadata
 
 export default async function OcasiePage(props: OcasiePageProps) {
   const { id } = await props.params;
+  const search = props.searchParams ? await props.searchParams : {};
+  const paymentCancelled = search.plata === "anulata";
+  const stripeEnabled = await isStripeCheckoutEnabled();
   const request = await readOcasie(id);
   if (!request) {
     notFound();
@@ -62,6 +67,8 @@ export default async function OcasiePage(props: OcasiePageProps) {
           ocasieId={request.id}
           paidAmountRon={paid?.amountRon ?? null}
           paidAt={paid?.paidAt ?? null}
+          stripeEnabled={stripeEnabled}
+          paymentCancelled={paymentCancelled}
         />
       ) : null}
       <dl className="mt-6 rounded-3xl border border-line bg-card p-4">
