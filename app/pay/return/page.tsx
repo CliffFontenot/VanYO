@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
@@ -20,15 +19,8 @@ export default async function PayReturnPage(props: {
   await connection();
   const params = await props.searchParams;
   const result = await confirmStripeReturn(oneParam(params.session_id));
-  if (result.revalidateTripId) {
-    revalidatePath(`/trips/${result.revalidateTripId}`);
-    revalidatePath("/trips");
-    revalidatePath(`/drive/${result.revalidateTripId}`);
-    revalidatePath("/admin");
-  }
-  if (result.revalidateOcasieId) {
-    revalidatePath(`/ocasie/${result.revalidateOcasieId}`);
-  }
+  // Trip, drive, admin and ocasie pages are dynamic and read fresh data on every request,
+  // so no revalidatePath here (Next.js forbids it during render).
 
   return (
     <article>
