@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DriveGate } from "@/components/drive-gate";
+import { DriveLinks } from "@/components/drive-links";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
 import { formatDateRo } from "@/lib/format";
@@ -14,6 +15,7 @@ import {
 import { readOcasii } from "@/lib/ocasii";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
+import { phoneOrigin } from "@/lib/phone-origin";
 import { readRiderReports } from "@/lib/reports";
 import { nextStop } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
@@ -40,13 +42,14 @@ export default async function DrivePage(props: DrivePageProps) {
     notFound();
   }
 
-  const [boardings, reports, statuses, runs, payments, ocasii] = await Promise.all([
+  const [boardings, reports, statuses, runs, payments, ocasii, origin] = await Promise.all([
     readBoardings(),
     readRiderReports(),
     readOperatorStatuses(),
     readRunStates(),
     readPayments(),
     readOcasii(),
+    phoneOrigin(),
   ]);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const ocasieActive = runCode === "in-progress";
@@ -126,6 +129,10 @@ export default async function DrivePage(props: DrivePageProps) {
       <p className="mt-3 text-sm leading-6 text-muted">
         Același nume ca la administrare. La În curs, telefonul trimite locația.
       </p>
+      <DriveLinks
+        riderUrl={`${origin}/trips/${trip.id}`}
+        driveUrl={`${origin}/drive/${trip.id}`}
+      />
       <DriveGate
         key={trip.id}
         view={{

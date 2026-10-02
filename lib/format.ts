@@ -41,6 +41,24 @@ export function formatDateTimeRo(isoInstant: string): string {
   }).format(date);
 }
 
+/** Clock with seconds, for the last GPS send on the drive page. */
+export function formatClockRo(isoInstant: string): string {
+  const date = new Date(isoInstant);
+  if (Number.isNaN(date.getTime())) {
+    return isoInstant;
+  }
+  const parts = new Intl.DateTimeFormat("ro-RO", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZone: BUCHAREST_TIME_ZONE,
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${pick("hour")}:${pick("minute")}:${pick("second")}`;
+}
+
 export function formatDateRo(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));

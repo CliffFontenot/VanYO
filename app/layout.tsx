@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import { OPERATOR_LABEL, SAMPLE_LABEL } from "@/lib/trips";
@@ -20,6 +20,18 @@ export const metadata: Metadata = {
     template: "%s · Drum Bun",
   },
   description: "O călătorie bună. Curse între București, Ploiești și Sinaia.",
+  applicationName: "Drum Bun",
+  appleWebApp: {
+    capable: true,
+    title: "Drum Bun",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#1b4332",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

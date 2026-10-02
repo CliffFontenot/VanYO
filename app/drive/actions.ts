@@ -43,26 +43,26 @@ export async function savePhonePosition(
   tripId: string,
   latitude: number,
   longitude: number,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; recordedAt: string | null }> {
   const trip = await getDeparture(tripId);
   if (!trip) {
-    return { error: "Cursa nu există." };
+    return { error: "Cursa nu există.", recordedAt: null };
   }
   if (!isLatitude(latitude) || !isLongitude(longitude)) {
-    return { error: "Locația telefonului nu este validă." };
+    return { error: "Locația telefonului nu este validă.", recordedAt: null };
   }
   const runs = await readRunStates();
   if (runForTrip(trip.id, trip.date, runs) !== "in-progress") {
-    return { error: POSITION_NOT_RUNNING_ERROR };
+    return { error: POSITION_NOT_RUNNING_ERROR, recordedAt: null };
   }
 
   // A fix arrives every 15 seconds. Revalidating here would re-render the open drive page each time.
-  await writePhonePosition({
+  const saved = await writePhonePosition({
     tripId: trip.id,
     latitude,
     longitude,
   });
-  return { error: null };
+  return { error: null, recordedAt: saved.recordedAt };
 }
 
 export type CancelPaymentState = {

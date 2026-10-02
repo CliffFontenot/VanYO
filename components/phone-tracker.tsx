@@ -16,12 +16,19 @@ export type PhoneTracking = {
   active: boolean;
   permission: PhonePermission;
   saveError: string | null;
+  lastSentAt: string | null;
   beginTracking: () => void;
 };
 
 export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking {
   const [permission, setPermission] = useState<PhonePermission>("unknown");
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [lastSentAt, setLastSentAt] = useState<string | null>(null);
+  const [trackedActive, setTrackedActive] = useState(active);
+  if (active !== trackedActive) {
+    setTrackedActive(active);
+    setLastSentAt(null);
+  }
   const activeRef = useRef(active);
   const holdRef = useRef(false);
   const stoppedRef = useRef(false);
@@ -53,6 +60,9 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
       }
       if (!result.error) {
         setSaveError(null);
+        if (result.recordedAt) {
+          setLastSentAt(result.recordedAt);
+        }
         return;
       }
       if (result.error !== POSITION_NOT_RUNNING_ERROR) {
@@ -70,6 +80,10 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
       return;
     }
     if (deniedRef.current) {
+      return;
+    }
+    if (window.isSecureContext === false) {
+      setSaveError("Locația cere HTTPS. Pe Wi-Fi, browserul refuză HTTP.");
       return;
     }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -129,24 +143,32 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
     }
 
     holdRef.current = true;
-    const kick = window.setTimeout(readAndSend, 0);
-    const interval = window.setInterval(readAndSend, POSITION_INTERVAL_MS);
+    const sendIfVisible = () => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      readAndSend();
+    };
+    const kick = window.setTimeout(sendIfVisible, 0);
+    const interval = window.setInterval(sendIfVisible, POSITION_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         readAndSend();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
 
     return () => {
       holdRef.current = false;
       window.clearTimeout(kick);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
     };
   }, [active, readAndSend]);
 
-  return { active, permission, saveError, beginTracking };
+  return { active, permission, saveError, lastSentAt, beginTracking };
 }
 
 const noteClassName =

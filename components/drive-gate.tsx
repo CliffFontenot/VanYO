@@ -13,9 +13,10 @@ import { OperatorUnlock } from "@/components/operator-unlock";
 import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker";
 import { RunForm } from "@/components/run-form";
 import { RunLabel } from "@/components/run-label";
+import { ScreenWake } from "@/components/screen-wake";
 import { StatusPill } from "@/components/status-pill";
 import { TestPaymentLine } from "@/components/test-payment-line";
-import { formatPeople } from "@/lib/format";
+import { formatClockRo, formatPeople } from "@/lib/format";
 import type { RunCode } from "@/lib/run";
 import type { ShownPaymentStatus } from "@/lib/test-payment";
 import type { TripStatus } from "@/lib/trip-status";
@@ -128,6 +129,20 @@ function DriveDesk({ view }: { view: DriveView }) {
         {view.arrivesAt}
       </p>
       <p className="mt-2 text-sm font-semibold break-words">{view.operator}</p>
+      {tracking.active && tracking.lastSentAt ? (
+        <p className="mt-4">
+          <span className="block text-sm font-semibold tracking-wide text-gold uppercase">
+            Ultima trimitere
+          </span>
+          <time
+            dateTime={tracking.lastSentAt}
+            className="mt-1 block font-display text-5xl leading-none text-pine-deep tabular-nums"
+          >
+            {formatClockRo(tracking.lastSentAt)}
+          </time>
+        </p>
+      ) : null}
+      <ScreenWake active={tracking.active} />
 
       <section className="mt-6 rounded-3xl border border-line bg-card p-4">
         {view.next.finished ? (
