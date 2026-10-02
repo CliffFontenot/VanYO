@@ -28,7 +28,8 @@ Do not add real (live) payments, maps, or parcels.
 Exceptions:
 
 - Local TEST payments. Label every payment TEST in the data and in the UI. Keep this local TEST path as the fallback whenever Stripe is not configured.
-- Stripe Checkout in test mode only. Read the key only from the `STRIPE_SECRET_KEY` environment variable (for example in `.env.local`), and never hardcode or commit a key. Accept only keys that start with `sk_test_`. Refuse to use any other key, and never use a live key (`sk_live_`, `rk_live_`). The server sets the amount, never the browser. Label the Stripe path TEST MODE in the UI. No Stripe Connect, no payouts, and no webhooks for now. No other payment providers.
+- Stripe Checkout in test mode only. Read the key only from the `STRIPE_SECRET_KEY` environment variable (for example in `.env.local`), and never hardcode or commit a key. Accept only keys that start with `sk_test_`. Refuse to use any other key, and never use a live key (`sk_live_`, `rk_live_`). The server sets the amount, never the browser. Label the Stripe path TEST MODE in the UI. No Stripe Connect, no payouts, and no other payment providers.
+- A Stripe webhook in TEST MODE only: one `checkout.session.completed` handler at `/api/stripe/webhook`. Verify every event's signature with `STRIPE_WEBHOOK_SECRET` (read from the environment, must start with `whsec_`, never hardcoded or committed). Ignore other event types, reject live-mode events, and never use live keys. No Connect or payout events. Keep the `/pay/return` verification working without the webhook.
 - The OpenStreetMap embed on /trips/[id] (iframe, no API key) that shows the bus position. Add no other maps or map libraries.
 
 ## Seed data
