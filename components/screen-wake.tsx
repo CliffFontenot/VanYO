@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 const AWAKE = "Ecranul rămâne aprins";
-const REFUSED = "Browserul a refuzat să țină ecranul aprins.";
+const REFUSED =
+  "Browserul a refuzat să țină ecranul aprins. Atinge ecranul ca să reîncerci. Pe iPhone, Low Power Mode blochează asta.";
 
 export function ScreenWake({ active }: { active: boolean }) {
   const line = useScreenWakeLock(active);
@@ -78,14 +79,25 @@ function useScreenWakeLock(active: boolean): string | null {
       }
     }
 
+    // iOS often grants the lock only inside a tap, so retry on every tap until it holds.
+    function onGesture() {
+      if (!sentinel) {
+        void acquire();
+      }
+    }
+
     void acquire();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onVisible);
+    document.addEventListener("pointerup", onGesture, true);
+    document.addEventListener("touchend", onGesture, true);
 
     return () => {
       stopped = true;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
+      document.removeEventListener("pointerup", onGesture, true);
+      document.removeEventListener("touchend", onGesture, true);
       const held = sentinel;
       sentinel = null;
       void held?.release().catch(() => undefined);

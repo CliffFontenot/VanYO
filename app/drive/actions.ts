@@ -62,6 +62,7 @@ export async function savePhonePosition(
     latitude,
     longitude,
   });
+  console.info(`[gps] ${saved.recordedAt} ${trip.id} ${saved.latitude},${saved.longitude}`);
   return { error: null, recordedAt: saved.recordedAt };
 }
 

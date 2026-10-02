@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { readPhonePosition } from "@/app/trips/actions";
 import { LiveLocation } from "@/components/live-location";
+import { formatClockRo } from "@/lib/format";
 import {
   POSITION_POLL_MS,
   isFreshPosition,
@@ -60,37 +61,41 @@ export function TripPosition({
     };
   }, [tripId]);
 
-  if (fix && isFreshPosition(fix.recordedAt, clock)) {
+  if (fix) {
+    const fresh = isFreshPosition(fix.recordedAt, clock);
     const mapUrl = openStreetMapEmbedUrl(fix.latitude, fix.longitude);
     return (
-      <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
-        <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
-        <p className="mt-1 text-sm text-muted">{updatedAgoLabel(fix.recordedAt, clock)}</p>
-        <p className="mt-1 text-xs text-muted tabular-nums" data-testid="trip-position-coords">
-          Poziție: {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
-        </p>
-        <div className="relative mt-3 h-64 overflow-hidden rounded-2xl border border-line">
-          <iframe
-            title="Harta autobuzului"
-            src={mapUrl}
-            className="h-full w-full"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-          />
-        </div>
-      </section>
+      <>
+        <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
+          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          {fresh ? (
+            <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
+          ) : (
+            <p className="mt-3 text-lg font-semibold text-danger">Locație neactualizată</p>
+          )}
+          <p className="mt-1 text-sm text-muted">
+            {fresh ? "" : "Ultima poziție primită. "}
+            {updatedAgoLabel(fix.recordedAt, clock)} ({formatClockRo(fix.recordedAt)})
+          </p>
+          <p className="mt-1 text-xs text-muted tabular-nums" data-testid="trip-position-coords">
+            Poziție: {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
+          </p>
+          <div
+            className={`relative mt-3 h-64 overflow-hidden rounded-2xl border border-line${fresh ? "" : " opacity-60"}`}
+          >
+            <iframe
+              title="Harta autobuzului"
+              src={mapUrl}
+              className="h-full w-full"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+        </section>
+        {!fresh && locationUrl ? <LiveLocation url={locationUrl} /> : null}
+      </>
     );
   }
 
-  return (
-    <>
-      {fix ? (
-        <p className="mt-4 rounded-2xl border border-dashed border-line bg-card px-4 py-3 text-sm font-semibold leading-6">
-          Locație neactualizată
-        </p>
-      ) : null}
-      <LiveLocation url={locationUrl} />
-    </>
-  );
+  return <LiveLocation url={locationUrl} />;
 }

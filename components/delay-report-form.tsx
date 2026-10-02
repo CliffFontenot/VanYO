@@ -10,7 +10,7 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
   const [state, formAction, pending] = useActionState(reportDelay, initialState);
 
   return (
-    <form
+    <form suppressHydrationWarning
       action={formAction}
       className="mt-4 rounded-3xl border border-line bg-card p-4"
     >
@@ -18,7 +18,7 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
         Raportează întârzierea
       </h2>
       <p className="mt-3 text-sm leading-6 text-muted">{RIDER_REPORT_NOTE}</p>
-      <input type="hidden" name="tripId" value={tripId} />
+      <input suppressHydrationWarning type="hidden" name="tripId" value={tripId} />
       <fieldset className="mt-4 grid gap-2" disabled={pending}>
         <legend className="text-sm font-semibold">Varianta</legend>
         {DELAY_OPTIONS.map((option) => (
@@ -26,7 +26,7 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
             key={option.value}
             className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 text-base"
           >
-            <input
+            <input suppressHydrationWarning
               type="radio"
               name="delay"
               value={option.value}

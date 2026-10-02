@@ -29,17 +29,17 @@ export function JoinTripForm({
   }
 
   return (
-    <form action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
+    <form suppressHydrationWarning action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
       <h2 className="font-display text-2xl leading-none text-pine-deep">Vin cu cursa asta</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         Numele și oprirea rămân pe lista acestei curse.
       </p>
-      <input type="hidden" name="tripId" value={tripId} />
+      <input suppressHydrationWarning type="hidden" name="tripId" value={tripId} />
       <div className="mt-4">
         <label htmlFor="rider-name" className="text-sm font-semibold">
           Nume
         </label>
-        <input
+        <input suppressHydrationWarning
           id="rider-name"
           name="name"
           autoComplete="name"
@@ -57,7 +57,7 @@ export function JoinTripForm({
               key={stop.id}
               className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 text-base"
             >
-              <input
+              <input suppressHydrationWarning
                 type="radio"
                 name="stopId"
                 value={stop.id}

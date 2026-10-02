@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { CancelTestPaymentButton } from "@/components/cancel-test-payment";
 import { LiveLocation } from "@/components/live-location";
 import {
@@ -142,6 +141,15 @@ function DriveDesk({ view }: { view: DriveView }) {
           </time>
         </p>
       ) : null}
+      {tracking.active ? (
+        <p
+          role="note"
+          className="mt-4 rounded-2xl border-2 border-gold bg-gold/10 px-4 py-3 text-sm font-semibold leading-6 text-ink"
+        >
+          Ține această pagină deschisă și ecranul aprins cât timp cursa este În curs. Dacă
+          blochezi telefonul, schimbi aplicația sau pleci de pe pagină, GPS-ul se oprește.
+        </p>
+      ) : null}
       <ScreenWake active={tracking.active} />
 
       <section className="mt-6 rounded-3xl border border-line bg-card p-4">
@@ -174,12 +182,18 @@ function DriveDesk({ view }: { view: DriveView }) {
       />
       <PhoneTrackingNote tracking={tracking} />
       <LiveLocation url={view.locationUrl} />
-      <Link
+      {/* A new tab keeps this page, and its GPS loop, alive. */}
+      <a
         href={`/trips/${view.id}`}
-        className="mt-4 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
+        target="_blank"
+        rel="noopener"
+        className="mt-4 inline-block text-sm font-semibold text-pine underline underline-offset-2"
       >
-        Vezi cursa
-      </Link>
+        Vezi pagina călătorilor (filă nouă)
+      </a>
+      <p className="mt-1 text-xs leading-5 text-muted">
+        GPS-ul merge doar cât timp această pagină rămâne deschisă.
+      </p>
     </div>
   );
 }
