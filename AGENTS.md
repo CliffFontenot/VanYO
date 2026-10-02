@@ -23,7 +23,12 @@ Show prices in RON only.
 
 ## Out of scope
 
-Do not add payments, maps, or parcels.
+Do not add real payments, maps, or parcels.
+
+Exceptions:
+
+- Local TEST payments only. Label every payment TEST in the data and in the UI. No Stripe, no card network or payment provider calls, no payouts, no API keys.
+- The OpenStreetMap embed on /trips/[id] (iframe, no API key) that shows the bus position. Add no other maps or map libraries.
 
 ## Seed data
 
