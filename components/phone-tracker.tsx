@@ -2,15 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { savePhonePosition } from "@/app/drive/actions";
-import { POSITION_INTERVAL_MS, POSITION_NOT_RUNNING_ERROR } from "@/lib/phone-position";
+import {
+  POSITION_INTERVAL_MS,
+  POSITION_MOVE_METERS,
+  POSITION_NOT_RUNNING_ERROR,
+  distanceMeters,
+} from "@/lib/phone-position";
 
+/**
+ * watchPosition keeps the GPS on and reports each new fix.
+ * maximumAge 0 forbids cached fixes; repeated getCurrentPosition calls on iOS
+ * often returned the same stale or coarse point, so the dot did not move.
+ */
 const GEO_OPTIONS: PositionOptions = {
   enableHighAccuracy: true,
-  maximumAge: 5_000,
-  timeout: 12_000,
+  maximumAge: 0,
+  timeout: 20_000,
 };
 
+/** If the watch has been silent this long, restart it to force a fresh fix. */
+const WATCH_STALE_MS = 45_000;
+/** Never send two moves closer together than this. */
+const MIN_SEND_GAP_MS = 3_000;
+
+const HTTPS_ERROR = "Locația cere HTTPS. Pe Wi-Fi, browserul refuză HTTP.";
+
 type PhonePermission = "unknown" | "granted" | "denied" | "unavailable";
+
+type Fix = { latitude: number; longitude: number; takenAt: number };
+type SentFix = { latitude: number; longitude: number; sentAt: number };
 
 export type PhoneTracking = {
   active: boolean;
@@ -34,139 +54,190 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
   const stoppedRef = useRef(false);
   const deniedRef = useRef(false);
   const tripIdRef = useRef(tripId);
-  const requestLock = useRef(false);
+  const watchIdRef = useRef<number | null>(null);
+  const latestRef = useRef<Fix | null>(null);
+  const sentRef = useRef<SentFix | null>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     activeRef.current = active;
     tripIdRef.current = tripId;
   }, [active, tripId]);
 
+  const stopWatch = useCallback(() => {
+    const id = watchIdRef.current;
+    watchIdRef.current = null;
+    if (id !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.clearWatch(id);
+    }
+  }, []);
+
   useEffect(() => {
     stoppedRef.current = false;
     return () => {
       stoppedRef.current = true;
       holdRef.current = false;
+      stopWatch();
     };
-  }, []);
+  }, [stopWatch]);
 
-  const persist = useCallback(async (latitude: number, longitude: number) => {
-    for (let attempt = 0; attempt < 15; attempt += 1) {
-      if (stoppedRef.current || (!activeRef.current && !holdRef.current)) {
-        return;
-      }
-      const result = await savePhonePosition(tripIdRef.current, latitude, longitude);
-      if (stoppedRef.current || (!activeRef.current && !holdRef.current)) {
-        return;
-      }
-      if (!result.error) {
-        setSaveError(null);
-        if (result.recordedAt) {
-          setLastSentAt(result.recordedAt);
-        }
-        return;
-      }
-      if (result.error !== POSITION_NOT_RUNNING_ERROR) {
-        setSaveError(result.error);
-        return;
-      }
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 400);
-      });
-    }
-  }, []);
-
-  const readAndSend = useCallback(() => {
-    if (stoppedRef.current) {
+  const persist = useCallback(async (fix: Fix) => {
+    if (sendingRef.current) {
       return;
     }
-    if (deniedRef.current) {
+    sendingRef.current = true;
+    try {
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        if (stoppedRef.current || (!activeRef.current && !holdRef.current)) {
+          return;
+        }
+        const result = await savePhonePosition(tripIdRef.current, fix.latitude, fix.longitude);
+        if (stoppedRef.current || (!activeRef.current && !holdRef.current)) {
+          return;
+        }
+        if (!result.error) {
+          sentRef.current = { latitude: fix.latitude, longitude: fix.longitude, sentAt: Date.now() };
+          setSaveError(null);
+          if (result.recordedAt) {
+            setLastSentAt(result.recordedAt);
+          }
+          return;
+        }
+        if (result.error !== POSITION_NOT_RUNNING_ERROR) {
+          setSaveError(result.error);
+          return;
+        }
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, 400);
+        });
+      }
+    } catch {
+      // A dropped request (weak signal, tunnel blip) is retried on the next tick.
+    } finally {
+      sendingRef.current = false;
+    }
+  }, []);
+
+  /** "fix": a new GPS point arrived. "tick": the 15-second heartbeat. */
+  const sendLatest = useCallback(
+    (reason: "fix" | "tick") => {
+      const fix = latestRef.current;
+      if (!fix || stoppedRef.current || (!activeRef.current && !holdRef.current)) {
+        return;
+      }
+      const sent = sentRef.current;
+      const now = Date.now();
+      if (sent) {
+        const waited = now - sent.sentAt;
+        if (reason === "fix") {
+          if (waited < MIN_SEND_GAP_MS) {
+            return;
+          }
+          if (distanceMeters(sent, fix) < POSITION_MOVE_METERS && waited < POSITION_INTERVAL_MS) {
+            return;
+          }
+        } else if (waited < POSITION_INTERVAL_MS - 1_000) {
+          return;
+        }
+      }
+      void persist(fix);
+    },
+    [persist],
+  );
+
+  const startWatch = useCallback(() => {
+    if (stoppedRef.current || deniedRef.current || watchIdRef.current !== null) {
       return;
     }
     if (window.isSecureContext === false) {
-      setSaveError("Locația cere HTTPS. Pe Wi-Fi, browserul refuză HTTP.");
+      setSaveError(HTTPS_ERROR);
       return;
     }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setPermission("unavailable");
       return;
     }
-    if (requestLock.current) {
-      return;
-    }
-    requestLock.current = true;
-    const unlock = window.setTimeout(() => {
-      requestLock.current = false;
-    }, GEO_OPTIONS.timeout ?? 12_000);
-
-    navigator.geolocation.getCurrentPosition(
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        window.clearTimeout(unlock);
-        requestLock.current = false;
         if (stoppedRef.current) {
           return;
         }
-        deniedRef.current = false;
         setPermission("granted");
-        if (!activeRef.current && !holdRef.current) {
-          return;
-        }
-        void persist(position.coords.latitude, position.coords.longitude);
+        latestRef.current = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          takenAt: Date.now(),
+        };
+        sendLatest("fix");
       },
       (error) => {
-        window.clearTimeout(unlock);
-        requestLock.current = false;
-        if (stoppedRef.current || (!activeRef.current && !holdRef.current)) {
+        if (stoppedRef.current) {
           return;
         }
         if (error.code === error.PERMISSION_DENIED) {
           deniedRef.current = true;
           setPermission("denied");
+          stopWatch();
           return;
         }
-        setPermission("unavailable");
+        // Timeouts and lost signal are temporary; the watch keeps running.
+        if (!latestRef.current) {
+          setPermission("unavailable");
+        }
       },
       GEO_OPTIONS,
     );
-  }, [persist]);
+  }, [sendLatest, stopWatch]);
 
   const beginTracking = useCallback(() => {
     holdRef.current = true;
     deniedRef.current = false;
     setSaveError(null);
-    readAndSend();
-  }, [readAndSend]);
+    startWatch();
+  }, [startWatch]);
 
   useEffect(() => {
     if (!active) {
       holdRef.current = false;
+      stopWatch();
       return;
     }
 
     holdRef.current = true;
-    const sendIfVisible = () => {
+    const tick = () => {
       if (document.visibilityState === "hidden") {
         return;
       }
-      readAndSend();
+      const latest = latestRef.current;
+      if (watchIdRef.current !== null && latest && Date.now() - latest.takenAt > WATCH_STALE_MS) {
+        // Standing still is fine, but a silent watch can also mean iOS paused it.
+        stopWatch();
+      }
+      startWatch();
+      sendLatest("tick");
     };
-    const kick = window.setTimeout(sendIfVisible, 0);
-    const interval = window.setInterval(sendIfVisible, POSITION_INTERVAL_MS);
-    const onVisible = () => {
+    const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        readAndSend();
+        tick();
+      } else {
+        // Browsers pause GPS in the background. Start a fresh watch when the page is back.
+        stopWatch();
       }
     };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onVisible);
+    const kick = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, POSITION_INTERVAL_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onVisibility);
 
     return () => {
       holdRef.current = false;
       window.clearTimeout(kick);
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onVisible);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onVisibility);
+      stopWatch();
     };
-  }, [active, readAndSend]);
+  }, [active, sendLatest, startWatch, stopWatch]);
 
   return { active, permission, saveError, lastSentAt, beginTracking };
 }

@@ -38,9 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ro"
+      suppressHydrationWarning
       className={`${sourceSans.variable} ${fraunces.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col font-sans">
+      <body className="flex min-h-full flex-col font-sans" suppressHydrationWarning>
         <SiteHeader />
         <main className="mx-auto w-full max-w-lg flex-1 px-4 py-6 sm:max-w-xl">
           {children}

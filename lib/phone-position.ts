@@ -1,10 +1,19 @@
 export const POSITION_INTERVAL_MS = 15_000;
 
+/** The rider page asks for the latest fix this often. */
+export const POSITION_POLL_MS = 10_000;
+
+/** A move this large is sent at once instead of waiting for the 15-second tick. */
+export const POSITION_MOVE_METERS = 25;
+
 /** A fix is fresh through the end of this window, and stale after it. */
 export const FRESH_POSITION_MS = 2 * 60 * 1000;
 
 const FUTURE_SKEW_MS = 15_000;
-const HALF_SPAN_DEGREES = 0.01;
+/** The map view snaps to this grid so it stays still while the marker moves. */
+const MAP_GRID_DEGREES = 0.004;
+const HALF_SPAN_DEGREES = 0.006;
+const EARTH_RADIUS_M = 6_371_000;
 
 export const POSITION_NOT_RUNNING_ERROR = "Cursa nu este în curs.";
 
@@ -46,18 +55,38 @@ export function updatedAgoLabel(recordedAt: string, now: number): string {
   return `Actualizat acum ${minutes} minute`;
 }
 
-/** Official OpenStreetMap embed. No API key. The marker sits on the fix. */
+/**
+ * Official OpenStreetMap embed. No API key.
+ * The view is centered on a grid cell, not on the fix, so the marker visibly moves as the bus moves.
+ * The fix stays at most half a cell from the center, well inside the view.
+ */
 export function openStreetMapEmbedUrl(latitude: number, longitude: number): string {
   const lat = roundCoordinate(latitude);
   const lon = roundCoordinate(longitude);
+  const centerLat = Math.round(lat / MAP_GRID_DEGREES) * MAP_GRID_DEGREES;
+  const centerLon = Math.round(lon / MAP_GRID_DEGREES) * MAP_GRID_DEGREES;
   const bbox = [
-    (lon - HALF_SPAN_DEGREES).toFixed(6),
-    (lat - HALF_SPAN_DEGREES).toFixed(6),
-    (lon + HALF_SPAN_DEGREES).toFixed(6),
-    (lat + HALF_SPAN_DEGREES).toFixed(6),
+    (centerLon - HALF_SPAN_DEGREES).toFixed(6),
+    (centerLat - HALF_SPAN_DEGREES).toFixed(6),
+    (centerLon + HALF_SPAN_DEGREES).toFixed(6),
+    (centerLat + HALF_SPAN_DEGREES).toFixed(6),
   ].join(",");
   const marker = `${lat.toFixed(6)},${lon.toFixed(6)}`;
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${marker}`;
+}
+
+/** Great-circle distance between two fixes, in meters. */
+export function distanceMeters(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number },
+): number {
+  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRad(to.latitude - from.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(from.latitude)) * Math.cos(toRad(to.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
 export function roundCoordinate(value: number): number {

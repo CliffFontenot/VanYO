@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { readPhonePosition } from "@/app/trips/actions";
 import { LiveLocation } from "@/components/live-location";
 import {
-  POSITION_INTERVAL_MS,
+  POSITION_POLL_MS,
   isFreshPosition,
   openStreetMapEmbedUrl,
   updatedAgoLabel,
@@ -42,9 +42,9 @@ export function TripPosition({
       if (!stopped) {
         setClock(Date.now());
       }
-    }, POSITION_INTERVAL_MS);
+    }, POSITION_POLL_MS);
     pull();
-    const poll = window.setInterval(pull, POSITION_INTERVAL_MS);
+    const poll = window.setInterval(pull, POSITION_POLL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         pull();
@@ -67,6 +67,9 @@ export function TripPosition({
         <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
         <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
         <p className="mt-1 text-sm text-muted">{updatedAgoLabel(fix.recordedAt, clock)}</p>
+        <p className="mt-1 text-xs text-muted tabular-nums" data-testid="trip-position-coords">
+          Poziție: {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
+        </p>
         <div className="relative mt-3 h-64 overflow-hidden rounded-2xl border border-line">
           <iframe
             title="Harta autobuzului"
@@ -74,10 +77,6 @@ export function TripPosition({
             className="h-full w-full"
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-1/2 z-10 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-paper bg-gold shadow"
           />
         </div>
       </section>
