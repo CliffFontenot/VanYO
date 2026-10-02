@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { driveDeniedMessage } from "@/lib/drive-access";
 import {
   cleanOcasieName,
   cleanOcasieNote,
@@ -73,6 +74,11 @@ export async function decideOcasie(
   _previous: OcasieDecisionState,
   formData: FormData,
 ): Promise<OcasieDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+
   const tripId = String(formData.get("tripId") ?? "").trim();
   const ocasieId = String(formData.get("ocazieId") ?? "").trim();
   const intent = String(formData.get("intent") ?? "").trim();

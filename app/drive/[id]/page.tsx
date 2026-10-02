@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DriveGate } from "@/components/drive-gate";
 import { DriveLinks } from "@/components/drive-links";
+import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { TestModeBadge } from "@/components/test-badge";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
+import { readDriveAccess } from "@/lib/drive-access";
 import { formatDateRo, formatRon } from "@/lib/format";
 import {
   acceptedOcasiiForTrip,
@@ -28,6 +30,10 @@ type DrivePageProps = {
 };
 
 export async function generateMetadata(props: DrivePageProps): Promise<Metadata> {
+  const access = await readDriveAccess();
+  if (access === "locked") {
+    return { title: "Condu cursa" };
+  }
   const { id } = await props.params;
   const trip = await getDeparture(id);
   if (!trip) {
@@ -37,6 +43,17 @@ export async function generateMetadata(props: DrivePageProps): Promise<Metadata>
 }
 
 export default async function DrivePage(props: DrivePageProps) {
+  const access = await readDriveAccess();
+  if (access === "locked") {
+    return (
+      <DriveLockScreen
+        kicker="Operator"
+        title="Condu cursa"
+        lede="Introdu PIN-ul ca să deschizi pagina."
+      />
+    );
+  }
+
   const { id } = await props.params;
   const trip = await getDeparture(id);
   if (!trip) {
@@ -134,6 +151,7 @@ export default async function DrivePage(props: DrivePageProps) {
       <p className="mt-3 text-sm leading-6 text-muted">
         Același nume ca la administrare. La În curs, telefonul trimite locația.
       </p>
+      {access === "unprotected" ? <UnprotectedNotice /> : null}
       <DriveLinks
         riderUrl={`${origin}/trips/${trip.id}`}
         driveUrl={`${origin}/drive/${trip.id}`}
@@ -151,6 +169,12 @@ export default async function DrivePage(props: DrivePageProps) {
           locurile.
         </p>
       </section>
+      <Link
+        href={`/drive/${trip.id}/foaie`}
+        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-card px-3 text-base font-semibold text-pine hover:bg-paper"
+      >
+        Foaia zilei
+      </Link>
       <DriveGate
         key={trip.id}
         view={{

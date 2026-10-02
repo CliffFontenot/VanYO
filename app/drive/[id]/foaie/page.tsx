@@ -1,0 +1,154 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DaySheet } from "@/components/day-sheet";
+import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
+import { PrintButton } from "@/components/print-button";
+import { readBoardings, waitingForTrip } from "@/lib/boardings";
+import { getDeparture } from "@/lib/departures";
+import { readDriveAccess } from "@/lib/drive-access";
+import { formatBucharestDate, formatDateTimeRo } from "@/lib/format";
+import { acceptedOcasiiForTrip } from "@/lib/ocazie";
+import { readOcasii } from "@/lib/ocasii";
+import { readOperatorStatuses } from "@/lib/operator-status";
+import { readPayments } from "@/lib/payments";
+import { positionForTrip, readPositions } from "@/lib/positions";
+import { readRiderReports } from "@/lib/reports";
+import { routeStops } from "@/lib/route-stops";
+import { RUN_LABEL } from "@/lib/run";
+import { readRunStates, runForTrip } from "@/lib/run-state";
+import { PAID_STATUS, UNPAID_STATUS, paidRecordFor, paidRonForTrip } from "@/lib/test-payment";
+import { RIDER_REPORT_NOTE, statusForTrip } from "@/lib/trip-status";
+
+type SheetPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export async function generateMetadata(props: SheetPageProps): Promise<Metadata> {
+  const access = await readDriveAccess();
+  if (access === "locked") {
+    return { title: "Foaia zilei" };
+  }
+  const { id } = await props.params;
+  const trip = await getDeparture(id);
+  if (!trip) {
+    return { title: "Cursă negăsită" };
+  }
+  return { title: `Foaie ${trip.fromStopName} – ${trip.toStopName}` };
+}
+
+export default async function DriveSheetPage(props: SheetPageProps) {
+  const access = await readDriveAccess();
+  if (access === "locked") {
+    return (
+      <DriveLockScreen
+        kicker="Operator"
+        title="Foaia zilei"
+        lede="Introdu PIN-ul ca să deschizi pagina."
+      />
+    );
+  }
+
+  const { id } = await props.params;
+  const trip = await getDeparture(id);
+  if (!trip) {
+    notFound();
+  }
+
+  const [boardings, reports, statuses, runs, payments, ocasii, positions] = await Promise.all([
+    readBoardings(),
+    readRiderReports(),
+    readOperatorStatuses(),
+    readRunStates(),
+    readPayments(),
+    readOcasii(),
+    readPositions(),
+  ]);
+  const status = statusForTrip(trip.id, trip.date, reports, statuses);
+  const runCode = runForTrip(trip.id, trip.date, runs);
+  const position = positionForTrip(trip.id, positions);
+  const stops = routeStops(trip.fromStopId, trip.toStopId);
+  const waiting = waitingForTrip(trip, boardings)
+    .map((stop) => ({
+      stopId: stop.stopId,
+      stopName: stop.stopName,
+      riders: stop.riders.map((rider) => {
+        const found = paidRecordFor(payments, "boarding", rider.id);
+        const payment =
+          found && found.tripId === trip.id && found.date === trip.date ? found : undefined;
+        if (!payment) {
+          return {
+            id: rider.id,
+            name: rider.name,
+            statusLabel: UNPAID_STATUS,
+            amountRon: trip.priceRon,
+            stripeTestMode: false,
+          };
+        }
+        return {
+          id: rider.id,
+          name: rider.name,
+          statusLabel: PAID_STATUS,
+          amountRon: payment.amountRon,
+          stripeTestMode: payment.stripeSessionId !== null,
+        };
+      }),
+    }))
+    .filter((stop) => stop.riders.length > 0);
+  const accepted = acceptedOcasiiForTrip(ocasii, trip.id).map((request) => {
+    const found = paidRecordFor(payments, "ocazie", request.id);
+    const payment =
+      found && found.tripId === trip.id && found.date === trip.date ? found : undefined;
+    if (!payment) {
+      return {
+        id: request.id,
+        name: request.name,
+        headcount: request.headcount,
+        statusLabel: UNPAID_STATUS,
+        amountRon: null,
+        stripeTestMode: false,
+      };
+    }
+    return {
+      id: request.id,
+      name: request.name,
+      headcount: request.headcount,
+      statusLabel: PAID_STATUS,
+      amountRon: payment.amountRon,
+      stripeTestMode: payment.stripeSessionId !== null,
+    };
+  });
+
+  return (
+    <section>
+      <Link
+        href={`/drive/${trip.id}`}
+        className="no-print text-sm font-semibold text-pine underline-offset-2 hover:underline print:hidden"
+      >
+        Înapoi la cursă
+      </Link>
+      {access === "unprotected" ? <UnprotectedNotice /> : null}
+      <PrintButton />
+      <DaySheet
+        view={{
+          label: trip.label,
+          fromStopName: trip.fromStopName,
+          toStopName: trip.toStopName,
+          dateLabel: formatBucharestDate(trip.date),
+          departsAt: trip.departsAt,
+          arrivesAt: trip.arrivesAt,
+          operator: trip.operator,
+          stops: stops.map((stop) => ({ id: stop.id, name: stop.name })),
+          statusLabel: status.label,
+          minutesLabel: status.minutesLabel,
+          riderNote: status.riderReported ? RIDER_REPORT_NOTE : null,
+          runLabel: runCode ? RUN_LABEL[runCode] : "Neîncepută",
+          gpsLabel: position ? formatDateTimeRo(position.recordedAt) : "Nicio poziție trimisă",
+          waiting,
+          accepted,
+          paidRon: paidRonForTrip(payments, trip.id, trip.date),
+        }}
+      />
+    </section>
+  );
+}

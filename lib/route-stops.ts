@@ -27,7 +27,7 @@ export function boardingStops(from: StopId, to: StopId): Stop[] {
   return stops.slice(0, -1);
 }
 
-function routeStops(from: StopId, to: StopId): Stop[] {
+export function routeStops(from: StopId, to: StopId): Stop[] {
   const fromIndex = STOPS.findIndex((stop) => stop.id === from);
   const toIndex = STOPS.findIndex((stop) => stop.id === to);
   if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) {

@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { getDeparture, saveOperatorTrip, saveOperatorTripLocation } from "@/lib/departures";
+import { driveDeniedMessage } from "@/lib/drive-access";
 import { isIsoDate, minutesBetween } from "@/lib/format";
 import { saveSampleTripLocation } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
@@ -27,6 +28,11 @@ export async function addDeparture(
   _previous: DepartureFormState,
   formData: FormData,
 ): Promise<DepartureFormState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied, saved: false };
+  }
+
   const operatorName = readOperatorName(formData);
   if (!operatorName) {
     return { error: "Scrie numele operatorului.", saved: false };
@@ -105,6 +111,11 @@ export async function setOperatorTripStatus(
   _previous: StatusFormState,
   formData: FormData,
 ): Promise<StatusFormState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+
   const tripId = readText(formData, "tripId").trim();
   const date = readText(formData, "date").trim();
   const status = readText(formData, "status").trim();
@@ -131,6 +142,11 @@ export async function setTripLocation(
   _previous: LocationFormState,
   formData: FormData,
 ): Promise<LocationFormState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied, saved: false };
+  }
+
   const tripId = readText(formData, "tripId").trim();
   const trip = await getDeparture(tripId);
   if (!trip) {

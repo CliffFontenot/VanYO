@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { AdminGate } from "@/components/admin-gate";
+import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { listCatalogTrips } from "@/lib/departures";
+import { readDriveAccess } from "@/lib/drive-access";
 import { todayInBucharest } from "@/lib/format";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readRiderReports } from "@/lib/reports";
@@ -12,6 +14,17 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
+  const access = await readDriveAccess();
+  if (access === "locked") {
+    return (
+      <DriveLockScreen
+        kicker="Admin"
+        title="Administrare"
+        lede="Introdu PIN-ul ca să deschizi pagina."
+      />
+    );
+  }
+
   const today = todayInBucharest();
   const [trips, reports, statuses, runs] = await Promise.all([
     listCatalogTrips(today),
@@ -32,6 +45,7 @@ export default async function AdminPage() {
       <p className="mt-3 text-sm leading-6 text-muted">
         Fără conturi. Plățile sunt TEST și nu încasează bani.
       </p>
+      {access === "unprotected" ? <UnprotectedNotice /> : null}
       <AdminGate today={today} rows={rows} />
     </section>
   );

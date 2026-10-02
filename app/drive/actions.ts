@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { getDeparture } from "@/lib/departures";
+import { driveDeniedMessage } from "@/lib/drive-access";
 import { cancelTestPaymentRecord } from "@/lib/payments";
 import { POSITION_NOT_RUNNING_ERROR, isLatitude, isLongitude } from "@/lib/phone-position";
 import { savePhonePosition as writePhonePosition } from "@/lib/positions";
@@ -16,6 +17,11 @@ export async function setTripRun(
   _previous: RunFormState,
   formData: FormData,
 ): Promise<RunFormState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+
   const tripId = String(formData.get("tripId") ?? "").trim();
   const code = String(formData.get("run") ?? "").trim();
   const trip = await getDeparture(tripId);
@@ -44,6 +50,11 @@ export async function savePhonePosition(
   latitude: number,
   longitude: number,
 ): Promise<{ error: string | null; recordedAt: string | null }> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied, recordedAt: null };
+  }
+
   const trip = await getDeparture(tripId);
   if (!trip) {
     return { error: "Cursa nu există.", recordedAt: null };
@@ -74,6 +85,11 @@ export async function cancelTestPayment(
   _previous: CancelPaymentState,
   formData: FormData,
 ): Promise<CancelPaymentState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+
   const tripId = String(formData.get("tripId") ?? "").trim();
   const paymentId = String(formData.get("paymentId") ?? "").trim();
   const trip = await getDeparture(tripId);

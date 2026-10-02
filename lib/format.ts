@@ -71,6 +71,19 @@ export function formatDateRo(isoDate: string): string {
   }).format(date);
 }
 
+/** Trip calendar date spoken in Europe/Bucharest. Noon UTC stays on that civil day. */
+export function formatBucharestDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  return new Intl.DateTimeFormat("ro-RO", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: BUCHAREST_TIME_ZONE,
+  }).format(date);
+}
+
 export function formatRon(amount: number): string {
   const formatted = new Intl.NumberFormat("ro-RO", {
     maximumFractionDigits: 0,

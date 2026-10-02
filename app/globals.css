@@ -27,3 +27,24 @@ input[type="date"],
 input[type="time"] {
   min-height: 3rem;
 }
+
+@page {
+  margin: 14mm;
+}
+
+@media print {
+  body:has(.day-sheet) {
+    background: white;
+  }
+
+  body:has(.day-sheet) > header,
+  body:has(.day-sheet) > footer,
+  body:has(.day-sheet) .no-print {
+    display: none !important;
+  }
+
+  body:has(.day-sheet) main {
+    max-width: none;
+    padding: 0;
+  }
+}
