@@ -1,6 +1,7 @@
 "use client";
 
 import { CancelTestPaymentButton } from "@/components/cancel-test-payment";
+import { DriveMiniMap } from "@/components/drive-mini-map";
 import { LiveLocation } from "@/components/live-location";
 import {
   AcceptedOcasiePayments,
@@ -181,7 +182,14 @@ function DriveDesk({ view }: { view: DriveView }) {
         onMarkInProgress={tracking.beginTracking}
       />
       <PhoneTrackingNote tracking={tracking} />
-      <LiveLocation url={view.locationUrl} />
+      <DriveMiniMap tracking={tracking} />
+      {view.locationUrl ? (
+        <LiveLocation url={view.locationUrl} />
+      ) : tracking.active && tracking.permission === "granted" ? null : (
+        <p className="mt-4 text-sm leading-6 text-muted">
+          Niciun link extern de locație (opțional). GPS-ul telefonului pornește la În curs.
+        </p>
+      )}
       {/* A new tab keeps this page, and its GPS loop, alive. */}
       <a
         href={`/trips/${view.id}`}

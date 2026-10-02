@@ -32,22 +32,37 @@ type PhonePermission = "unknown" | "granted" | "denied" | "unavailable";
 type Fix = { latitude: number; longitude: number; takenAt: number };
 type SentFix = { latitude: number; longitude: number; sentAt: number };
 
+export type PhonePoint = { latitude: number; longitude: number };
+
 export type PhoneTracking = {
   active: boolean;
   permission: PhonePermission;
   saveError: string | null;
   lastSentAt: string | null;
+  /** Latest fix from watchPosition, on this phone only. */
+  localFix: PhonePoint | null;
+  /** Latest fix the server accepted. */
+  lastSent: PhonePoint | null;
+  sentCount: number;
+  /** Straight-line distance from the first sent fix to the latest one. */
+  movedMeters: number;
   beginTracking: () => void;
 };
+
+type SessionStats = { first: PhonePoint | null; last: PhonePoint | null; count: number };
+const EMPTY_SESSION: SessionStats = { first: null, last: null, count: 0 };
 
 export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking {
   const [permission, setPermission] = useState<PhonePermission>("unknown");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSentAt, setLastSentAt] = useState<string | null>(null);
+  const [localFix, setLocalFix] = useState<PhonePoint | null>(null);
+  const [session, setSession] = useState<SessionStats>(EMPTY_SESSION);
   const [trackedActive, setTrackedActive] = useState(active);
   if (active !== trackedActive) {
     setTrackedActive(active);
     setLastSentAt(null);
+    setSession(EMPTY_SESSION);
   }
   const activeRef = useRef(active);
   const holdRef = useRef(false);
@@ -97,6 +112,12 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
         }
         if (!result.error) {
           sentRef.current = { latitude: fix.latitude, longitude: fix.longitude, sentAt: Date.now() };
+          const point = { latitude: fix.latitude, longitude: fix.longitude };
+          setSession((previous) => ({
+            first: previous.first ?? point,
+            last: point,
+            count: previous.count + 1,
+          }));
           setSaveError(null);
           if (result.recordedAt) {
             setLastSentAt(result.recordedAt);
@@ -168,6 +189,7 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
           longitude: position.coords.longitude,
           takenAt: Date.now(),
         };
+        setLocalFix({ latitude: position.coords.latitude, longitude: position.coords.longitude });
         sendLatest("fix");
       },
       (error) => {
@@ -239,7 +261,20 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
     };
   }, [active, sendLatest, startWatch, stopWatch]);
 
-  return { active, permission, saveError, lastSentAt, beginTracking };
+  const movedMeters =
+    session.first && session.last ? Math.round(distanceMeters(session.first, session.last)) : 0;
+
+  return {
+    active,
+    permission,
+    saveError,
+    lastSentAt,
+    localFix: active ? localFix : null,
+    lastSent: active ? session.last : null,
+    sentCount: active ? session.count : 0,
+    movedMeters: active ? movedMeters : 0,
+    beginTracking,
+  };
 }
 
 const noteClassName =
