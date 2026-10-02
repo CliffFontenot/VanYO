@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CITIES } from "@/lib/corridor";
 import { isIsoDate, todayInBucharest } from "@/lib/format";
 import { readParam } from "@/lib/search";
@@ -39,6 +40,12 @@ export default async function HomePage(props: PageProps<"/">) {
           }}
         />
       </div>
+      <Link
+        href="/ocasie"
+        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl border border-pine bg-card text-base font-semibold text-pine hover:bg-pine hover:text-paper"
+      >
+        Opresc o ocazie
+      </Link>
     </div>
   );
 }

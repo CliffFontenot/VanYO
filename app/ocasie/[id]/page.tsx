@@ -1,0 +1,79 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { OcasieWatch } from "@/components/ocazie-watch";
+import { formatPeople } from "@/lib/format";
+import { acceptedTripName, nearestLegLabel, OCASIE_STATUS_LABEL, pinSourceLabel } from "@/lib/ocazie";
+import { readOcasie } from "@/lib/ocasii";
+import { getDeparture } from "@/lib/departures";
+
+type OcasiePageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export async function generateMetadata(props: OcasiePageProps): Promise<Metadata> {
+  const { id } = await props.params;
+  const request = await readOcasie(id);
+  if (!request) {
+    return { title: "Ocazie negăsită" };
+  }
+  return { title: "Ocazie" };
+}
+
+export default async function OcasiePage(props: OcasiePageProps) {
+  const { id } = await props.params;
+  const request = await readOcasie(id);
+  if (!request) {
+    notFound();
+  }
+
+  const trip = request.acceptedTripId ? await getDeparture(request.acceptedTripId) : undefined;
+  const tripName = trip ? acceptedTripName(trip) : null;
+  const leg = nearestLegLabel(request.latitude, request.longitude);
+
+  return (
+    <article>
+      <Link
+        href="/"
+        className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+      >
+        Înapoi la căutare
+      </Link>
+      <p className="mt-4 text-sm font-semibold tracking-wide text-gold uppercase">Ocazie</p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">
+        {OCASIE_STATUS_LABEL[request.status]}
+      </h1>
+      {request.status === "accepted" ? (
+        <p className="mt-3 text-lg font-semibold break-words">
+          {tripName ? `Cursa: ${tripName}` : "Cursa a fost acceptată."}
+        </p>
+      ) : (
+        <p className="mt-3 text-sm leading-6 text-muted">
+          Cererea este deschisă. Fără plată. O cursă în curs o poate accepta.
+        </p>
+      )}
+      <dl className="mt-6 rounded-3xl border border-line bg-card p-4">
+        <div>
+          <dt className="text-sm font-semibold text-muted">Nume</dt>
+          <dd className="mt-1 text-lg font-semibold break-words">{request.name}</dd>
+        </div>
+        <div className="mt-4">
+          <dt className="text-sm font-semibold text-muted">Persoane</dt>
+          <dd className="mt-1 tabular-nums">{formatPeople(request.headcount)}</dd>
+        </div>
+        <div className="mt-4">
+          <dt className="text-sm font-semibold text-muted">Notă</dt>
+          <dd className="mt-1 break-words">{request.note}</dd>
+        </div>
+        <div className="mt-4">
+          <dt className="text-sm font-semibold text-muted">Pin</dt>
+          <dd className="mt-1 break-words">
+            {pinSourceLabel(request.pinSource)}
+            {leg ? ` · ${leg}` : null}
+          </dd>
+        </div>
+      </dl>
+      <OcasieWatch active={request.status === "open"} />
+    </article>
+  );
+}

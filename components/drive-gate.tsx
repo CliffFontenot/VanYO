@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { LiveLocation } from "@/components/live-location";
+import { OcasieBoard, type AcceptedOcasieCard, type OpenOcasieCard } from "@/components/ocazie-board";
 import { OperatorUnlock } from "@/components/operator-unlock";
 import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker";
 import { RunForm } from "@/components/run-form";
@@ -24,6 +25,9 @@ export type DriveView = {
   next: { finished: true } | { finished: false; stopName: string };
   waiting: { stopId: string; stopName: string; count: number; names: string[] }[];
   status: TripStatus;
+  ocasieActive: boolean;
+  openOcasii: OpenOcasieCard[];
+  acceptedOcasii: AcceptedOcasieCard[];
 };
 
 export function DriveGate({ view }: { view: DriveView }) {
@@ -73,6 +77,13 @@ function DriveDesk({ view }: { view: DriveView }) {
       </section>
 
       <WaitingCounts stops={view.waiting} showNames />
+      {view.ocasieActive ? (
+        <OcasieBoard
+          tripId={view.id}
+          openOcasii={view.openOcasii}
+          acceptedOcasii={view.acceptedOcasii}
+        />
+      ) : null}
       <RunForm
         tripId={view.id}
         runCode={view.runCode}

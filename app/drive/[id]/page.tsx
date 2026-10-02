@@ -5,6 +5,13 @@ import { DriveGate } from "@/components/drive-gate";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
 import { formatDateRo } from "@/lib/format";
+import {
+  acceptedOcasiiForTrip,
+  nearestLegLabel,
+  openOcasiiForTrip,
+  pinSourceLabel,
+} from "@/lib/ocazie";
+import { readOcasii } from "@/lib/ocasii";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readRiderReports } from "@/lib/reports";
 import { nextStop } from "@/lib/route-stops";
@@ -38,6 +45,21 @@ export default async function DrivePage(props: DrivePageProps) {
     readRunStates(),
   ]);
   const runCode = runForTrip(trip.id, trip.date, runs);
+  const ocasieActive = runCode === "in-progress";
+  const ocasii = ocasieActive ? await readOcasii() : [];
+  const openOcasii = openOcasiiForTrip(ocasii, trip.id).map((request) => ({
+    id: request.id,
+    name: request.name,
+    headcount: request.headcount,
+    note: request.note,
+    pinLabel: pinSourceLabel(request.pinSource),
+    legLabel: nearestLegLabel(request.latitude, request.longitude),
+  }));
+  const acceptedOcasii = acceptedOcasiiForTrip(ocasii, trip.id).map((request) => ({
+    id: request.id,
+    name: request.name,
+    headcount: request.headcount,
+  }));
 
   return (
     <section>
@@ -67,6 +89,9 @@ export default async function DrivePage(props: DrivePageProps) {
           next: nextStop(trip.fromStopId, trip.toStopId, runCode),
           waiting: waitingForTrip(trip, boardings),
           status: statusForTrip(trip.id, trip.date, reports, statuses),
+          ocasieActive,
+          openOcasii,
+          acceptedOcasii,
         }}
       />
     </section>
