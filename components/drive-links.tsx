@@ -29,25 +29,29 @@ export function DriveLinks({ riderUrl, driveUrl }: { riderUrl: string; driveUrl:
         <button
           type="button"
           onClick={() => {
-            void copy(riderUrl, "Linkul cursei");
+            void copy(riderUrl, "Linkul pentru călători");
           }}
           className={primaryButtonClassName}
         >
-          Copiază linkul cursei
+          Copiază linkul pentru călători
         </button>
-        <p className="mt-2 text-sm leading-6 break-all">{riderUrl}</p>
+        <p className="mt-2 text-sm leading-6 break-all">
+          Pagina cursei, fără GPS: {riderUrl}
+        </p>
       </div>
       <div className="mt-4">
         <button
           type="button"
           onClick={() => {
-            void copy(driveUrl, "Linkul de condus");
+            void copy(driveUrl, "Linkul pentru șofer");
           }}
           className={secondaryButtonClassName}
         >
-          Copiază linkul de condus
+          Copiază linkul pentru șofer
         </button>
-        <p className="mt-2 text-sm leading-6 break-all">{driveUrl}</p>
+        <p className="mt-2 text-sm leading-6 break-all">
+          Deschide-l pe telefonul șoferului. De aici pleacă GPS-ul: {driveUrl}
+        </p>
       </div>
       {notice ? (
         <p

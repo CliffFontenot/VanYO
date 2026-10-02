@@ -126,6 +126,16 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         Acestea sunt date {trip.label}. Plata din app este TEST și nu încasează bani.
       </p>
       <DelayReportForm tripId={trip.id} />
+      {/* The rider and driver links look alike; this gets the driver to /drive from here. */}
+      <p className="mt-6 text-sm text-muted">
+        Ești șoferul?{" "}
+        <Link
+          href={`/drive/${trip.id}`}
+          className="font-semibold text-pine underline underline-offset-2"
+        >
+          Deschide pagina de condus
+        </Link>
+      </p>
     </article>
   );
 }
