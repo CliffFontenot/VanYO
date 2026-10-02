@@ -7,7 +7,7 @@ import { attachStripeSession, markStripePaymentAchitat, readPayments } from "@/l
 import { readStripeSecretKey, TestKeyRequiredError } from "@/lib/stripe-key";
 import { checkoutSessionCreateParams, safeReturnPath, stripeSuccessUrl } from "@/lib/stripe-session";
 import { judgeCheckout, type SessionFacts } from "@/lib/stripe-verify";
-import { isStripeSessionId, type TestPayment } from "@/lib/test-payment";
+import { isStripeSessionId, parsePaymentRon, type TestPayment } from "@/lib/test-payment";
 
 const UNPAID_MESSAGE = "Nu am marcat plata Achitat.";
 
@@ -21,6 +21,24 @@ export type StripeReturnResult = {
   revalidateTripId: string | null;
   revalidateOcasieId: string | null;
 };
+
+export type StripeSettleReason =
+  | "unconfigured"
+  | "invalid"
+  | "stripe"
+  | "missing"
+  | "expected"
+  | "unpaid"
+  | "livemode"
+  | "connect"
+  | "mismatch"
+  | "missing-trip"
+  | "full"
+  | "cancelled";
+
+export type StripeSettleResult =
+  | { ok: true; payment: TestPayment; already: boolean }
+  | { ok: false; reason: StripeSettleReason; payment: TestPayment | null };
 
 export async function openStripeCheckout(input: {
   payment: TestPayment;
@@ -80,14 +98,22 @@ export async function openStripeCheckout(input: {
   return { ok: true, url: session.url };
 }
 
-/** Verify the Checkout Session with Stripe, then mark Achitat. The query carries only the session id. */
-export async function confirmStripeReturn(sessionId: string): Promise<StripeReturnResult> {
+/**
+ * Verify a Checkout Session with Stripe and mark the local row Achitat once.
+ * The amount stored is amount_total from Stripe. Pass stripeAmountTotal when the
+ * caller already read it (the webhook event) so a mismatch is not marked.
+ * /pay/return and the webhook both call this.
+ */
+export async function settleStripeCheckout(
+  sessionId: string,
+  stripeAmountTotal?: number | null,
+): Promise<StripeSettleResult> {
   const key = readStripeSecretKey();
   if (!key) {
-    return unpaidResult("Stripe nu este configurat. Nu am marcat plata Achitat.");
+    return { ok: false, reason: "unconfigured", payment: null };
   }
   if (!isStripeSessionId(sessionId)) {
-    return unpaidResult("Sesiunea Stripe nu este validă. Nu am marcat plata Achitat.");
+    return { ok: false, reason: "invalid", payment: null };
   }
 
   let session: Stripe.Checkout.Session;
@@ -103,57 +129,57 @@ export async function confirmStripeReturn(sessionId: string): Promise<StripeRetu
     if (!isStripeApiError(error)) {
       throw error;
     }
-    return unpaidResult("Stripe nu a putut fi verificat. Nu am marcat plata Achitat.");
+    return { ok: false, reason: "stripe", payment: null };
+  }
+
+  if (stripeAmountTotal !== undefined && session.amount_total !== stripeAmountTotal) {
+    return { ok: false, reason: "mismatch", payment: null };
   }
 
   const facts = sessionFacts(session);
   const payments = await readPayments();
-  const payment = payments.find((item) => item.id === facts.metadata?.paymentId);
-  const returnHref = returnLink(payment);
-
-  if (!payment || payment.stripeSessionId !== facts.id) {
-    return { ...unpaidResult("Sesiunea nu corespunde unei plăți salvate. Nu am marcat plata Achitat."), ...returnHref };
+  const payment = payments.find((item) => item.stripeSessionId === facts.id) ?? null;
+  if (!payment) {
+    return { ok: false, reason: "missing", payment: null };
   }
 
   const expected = await expectedCharge(payment);
   if (!expected) {
-    return { ...unpaidResult("Sesiunea nu corespunde prețului de pe server. Nu am marcat plata Achitat."), ...returnHref };
+    return { ok: false, reason: "expected", payment };
   }
 
   const judgement = judgeCheckout(facts, payment, expected);
   if (judgement !== "ok") {
-    return { ...unpaidResult(messageFor(judgement)), ...returnHref };
+    return { ok: false, reason: judgement, payment };
+  }
+
+  const chargedRon = ronFromStripeAmount(facts.amountTotal);
+  if (chargedRon === null || chargedRon !== expected.amountRon) {
+    return { ok: false, reason: "mismatch", payment };
   }
 
   const capacity = await tripSeatCapacity(payment.tripId);
   if (capacity === null) {
-    return { ...unpaidResult("Cursa nu există. Nu am marcat plata Achitat."), ...returnHref };
+    return { ok: false, reason: "missing-trip", payment };
   }
 
   const marked = await markStripePaymentAchitat({
     paymentId: payment.id,
     sessionId: facts.id,
-    amountRon: expected.amountRon,
+    amountRon: chargedRon,
     headcount: expected.headcount,
     capacity,
   });
   if (!marked.ok) {
-    return { ...unpaidResult(messageForMark(marked.reason)), ...returnHref };
+    return { ok: false, reason: marked.reason, payment };
   }
-  if (!marked.payment.paidAt) {
-    return { ...unpaidResult(UNPAID_MESSAGE), ...returnHref };
-  }
+  return { ok: true, payment: marked.payment, already: marked.already };
+}
 
-  return {
-    paid: true,
-    amountRon: marked.payment.amountRon,
-    paidAt: marked.payment.paidAt,
-    message: null,
-    returnHref: returnHref.returnHref,
-    returnLabel: returnHref.returnLabel,
-    revalidateTripId: marked.payment.tripId,
-    revalidateOcasieId: marked.payment.subject === "ocazie" ? marked.payment.subjectId : null,
-  };
+/** Verify the Checkout Session with Stripe, then mark Achitat. The query carries only the session id. */
+export async function confirmStripeReturn(sessionId: string): Promise<StripeReturnResult> {
+  const settled = await settleStripeCheckout(sessionId);
+  return toReturnResult(settled);
 }
 
 async function readBrowserOrigin(): Promise<string | null> {
@@ -225,6 +251,62 @@ function returnLink(payment: TestPayment | undefined): { returnHref: string; ret
     return { returnHref: `/ocasie/${payment.subjectId}`, returnLabel: "Înapoi la ocazie" };
   }
   return { returnHref: `/trips/${payment.tripId}`, returnLabel: "Înapoi la cursă" };
+}
+
+function ronFromStripeAmount(amountTotal: number | null): number | null {
+  if (amountTotal === null || !Number.isInteger(amountTotal) || amountTotal % 100 !== 0) {
+    return null;
+  }
+  const ron = amountTotal / 100;
+  if (parsePaymentRon(String(ron)) !== ron) {
+    return null;
+  }
+  return ron;
+}
+
+function toReturnResult(result: StripeSettleResult): StripeReturnResult {
+  const link = returnLink(result.payment ?? undefined);
+  if (!result.ok) {
+    return { ...unpaidResult(messageForSettle(result.reason)), ...link };
+  }
+  if (!result.payment.paidAt) {
+    return { ...unpaidResult(UNPAID_MESSAGE), ...link };
+  }
+  return {
+    paid: true,
+    amountRon: result.payment.amountRon,
+    paidAt: result.payment.paidAt,
+    message: null,
+    returnHref: link.returnHref,
+    returnLabel: link.returnLabel,
+    revalidateTripId: result.payment.tripId,
+    revalidateOcasieId: result.payment.subject === "ocazie" ? result.payment.subjectId : null,
+  };
+}
+
+function messageForSettle(reason: StripeSettleReason): string {
+  if (reason === "unconfigured") {
+    return "Stripe nu este configurat. Nu am marcat plata Achitat.";
+  }
+  if (reason === "stripe") {
+    return "Stripe nu a putut fi verificat. Nu am marcat plata Achitat.";
+  }
+  if (reason === "missing") {
+    return "Sesiunea nu corespunde unei plăți salvate. Nu am marcat plata Achitat.";
+  }
+  if (reason === "expected") {
+    return "Sesiunea nu corespunde prețului de pe server. Nu am marcat plata Achitat.";
+  }
+  if (reason === "missing-trip") {
+    return "Cursa nu există. Nu am marcat plata Achitat.";
+  }
+  if (reason === "full" || reason === "cancelled" || reason === "mismatch") {
+    return messageForMark(reason);
+  }
+  if (reason === "unpaid" || reason === "livemode" || reason === "connect") {
+    return messageFor(reason);
+  }
+  return messageFor("invalid");
 }
 
 function unpaidResult(message: string): StripeReturnResult {

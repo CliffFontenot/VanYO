@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DriveGate } from "@/components/drive-gate";
 import { DriveLinks } from "@/components/drive-links";
+import { TestModeBadge } from "@/components/test-badge";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
-import { formatDateRo } from "@/lib/format";
+import { formatDateRo, formatRon } from "@/lib/format";
 import {
   acceptedOcasiiForTrip,
   nearestLegLabel,
@@ -19,7 +20,7 @@ import { phoneOrigin } from "@/lib/phone-origin";
 import { readRiderReports } from "@/lib/reports";
 import { nextStop } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
-import { PAID_STATUS, UNPAID_STATUS, paidRecordFor } from "@/lib/test-payment";
+import { PAID_STATUS, UNPAID_STATUS, paidRecordFor, paidRonForTrip } from "@/lib/test-payment";
 import { statusForTrip } from "@/lib/trip-status";
 
 type DrivePageProps = {
@@ -137,6 +138,19 @@ export default async function DrivePage(props: DrivePageProps) {
         riderUrl={`${origin}/trips/${trip.id}`}
         driveUrl={`${origin}/drive/${trip.id}`}
       />
+      <section className="mt-6 rounded-3xl border border-line bg-card p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-display text-2xl leading-none text-pine-deep">Încasări azi (test)</h2>
+          <TestModeBadge />
+        </div>
+        <p className="mt-3 text-lg font-semibold text-pine tabular-nums">
+          {formatRon(paidRonForTrip(payments, trip.id, trip.date))}
+        </p>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          TEST MODE. Suma plăților Achitat (test) pentru această cursă. Anulat scoate suma și redă
+          locurile.
+        </p>
+      </section>
       <DriveGate
         key={trip.id}
         view={{

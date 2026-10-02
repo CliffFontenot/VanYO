@@ -12,3 +12,17 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+## Stripe test webhook
+
+Checkout stays in TEST MODE. `STRIPE_SECRET_KEY` must start with `sk_test_`. A missing key keeps the local TEST payment button. Any other key refuses to run.
+
+When a rider pays and never opens `/pay/return`, Stripe can still mark the saved payment Achitat. The return page keeps verifying the session on its own if the webhook is not configured.
+
+Put `STRIPE_WEBHOOK_SECRET` in `.env.local`. It must start with `whsec_`. Forward test events with the Stripe CLI:
+
+```bash
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+```
+
+The CLI prints a signing secret. Store that value as `STRIPE_WEBHOOK_SECRET`. The route accepts only `checkout.session.completed` in test mode. Live mode, Connect, and payouts are refused.

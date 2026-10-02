@@ -30,7 +30,7 @@ export type UnpaidCheckoutResult =
   | { ok: false; reason: "paid"; payment: TestPayment };
 
 export type MarkStripeResult =
-  | { ok: true; payment: TestPayment }
+  | { ok: true; payment: TestPayment; already: boolean }
   | { ok: false; reason: "missing" | "mismatch" | "full" | "cancelled" };
 
 export async function readPayments(): Promise<TestPayment[]> {
@@ -200,7 +200,10 @@ export async function attachStripeSession(
   return result;
 }
 
-/** Flip Neachitat to Achitat only when the stored session and server amount still match. */
+/**
+ * Flip Neachitat to Achitat once. amountRon is the amount Stripe charged, already
+ * checked against the server expectation. A second call for the same session does nothing.
+ */
 export async function markStripePaymentAchitat(input: {
   paymentId: string;
   sessionId: string;
@@ -226,20 +229,21 @@ export async function markStripePaymentAchitat(input: {
       result = { ok: false, reason: "missing" };
       return;
     }
-    if (
-      current.stripeSessionId !== input.sessionId ||
-      current.amountRon !== input.amountRon ||
-      current.headcount !== input.headcount
-    ) {
+    if (current.stripeSessionId !== input.sessionId) {
       result = { ok: false, reason: "mismatch" };
+      return;
+    }
+    // Already Achitat for this session: do not write again, so the seat drops once.
+    if (current.status === PAID_STATUS) {
+      result = { ok: true, payment: current, already: true };
       return;
     }
     if (current.status === CANCELLED_STATUS) {
       result = { ok: false, reason: "cancelled" };
       return;
     }
-    if (current.status === PAID_STATUS) {
-      result = { ok: true, payment: current };
+    if (current.amountRon !== input.amountRon || current.headcount !== input.headcount) {
+      result = { ok: false, reason: "mismatch" };
       return;
     }
 
@@ -255,6 +259,7 @@ export async function markStripePaymentAchitat(input: {
     const payment: TestPayment = {
       ...current,
       label: TEST_PAYMENT_LABEL,
+      amountRon: input.amountRon,
       status: PAID_STATUS,
       paidAt: new Date().toISOString(),
       cancelledAt: null,
@@ -264,7 +269,7 @@ export async function markStripePaymentAchitat(input: {
     }
     payments[index] = payment;
     await writePayments(payments);
-    result = { ok: true, payment };
+    result = { ok: true, payment, already: false };
   });
 
   if (!result) {

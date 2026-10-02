@@ -88,6 +88,23 @@ export function paidRecordFor(
   );
 }
 
+/** Sum of Achitat (test) amounts for one departure. Anulat and Neachitat contribute nothing. */
+export function paidRonForTrip(
+  payments: readonly TestPayment[],
+  tripId: string,
+  date: string,
+): number {
+  return payments.reduce((sum, payment) => {
+    if (payment.status !== PAID_STATUS || payment.label !== TEST_PAYMENT_LABEL) {
+      return sum;
+    }
+    if (payment.tripId !== tripId || payment.date !== date) {
+      return sum;
+    }
+    return sum + payment.amountRon;
+  }, 0);
+}
+
 export function paidHeadcountForTrip(
   payments: readonly TestPayment[],
   tripId: string,
