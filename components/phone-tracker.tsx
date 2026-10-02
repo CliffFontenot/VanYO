@@ -245,22 +245,41 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
 const noteClassName =
   "mt-4 rounded-2xl border border-dashed border-line bg-card px-4 py-3 text-sm leading-6";
 
+/** A tap gives iOS a user gesture, which makes the location prompt appear reliably. */
+function StartGpsButton({ tracking }: { tracking: PhoneTracking }) {
+  return (
+    <button
+      type="button"
+      onClick={tracking.beginTracking}
+      className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine px-3 text-base font-semibold text-paper hover:bg-pine-deep"
+    >
+      Pornește GPS-ul
+    </button>
+  );
+}
+
 export function PhoneTrackingNote({ tracking }: { tracking: PhoneTracking }) {
   if (!tracking.active) {
     return null;
   }
   if (tracking.permission === "denied") {
     return (
-      <p role="alert" className={noteClassName}>
-        Permisiunea pentru locație a fost refuzată. Linkul Locație live rămâne disponibil.
-      </p>
+      <div role="alert" className={noteClassName}>
+        <p>
+          Permisiunea pentru locație a fost refuzată. Pe iPhone: Setări › Confidențialitate ›
+          Localizare › Safari/Chrome › „Când folosesc aplicația”, apoi reîncarcă pagina. Linkul
+          Locație live rămâne disponibil.
+        </p>
+        <StartGpsButton tracking={tracking} />
+      </div>
     );
   }
   if (tracking.permission === "unavailable") {
     return (
-      <p role="alert" className={noteClassName}>
-        Locația telefonului nu este disponibilă. Linkul Locație live rămâne disponibil.
-      </p>
+      <div role="alert" className={noteClassName}>
+        <p>Locația telefonului nu este disponibilă. Linkul Locație live rămâne disponibil.</p>
+        <StartGpsButton tracking={tracking} />
+      </div>
     );
   }
   if (tracking.saveError) {
@@ -278,8 +297,9 @@ export function PhoneTrackingNote({ tracking }: { tracking: PhoneTracking }) {
     );
   }
   return (
-    <p role="status" className="mt-4 text-sm leading-6 text-muted">
-      Se cere permisiunea pentru locația telefonului.
-    </p>
+    <div role="status" className={noteClassName}>
+      <p>Se cere permisiunea pentru locația telefonului. Dacă nu apare nicio întrebare, apasă:</p>
+      <StartGpsButton tracking={tracking} />
+    </div>
   );
 }
