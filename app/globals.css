@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-paper: #f4efe4;
+  --color-ink: #1c1712;
+  --color-pine: #1b4332;
+  --color-pine-deep: #10281e;
+  --color-gold: #8a5e16;
+  --color-card: #fffaf3;
+  --color-line: #e4d6c3;
+  --color-muted: #5c534a;
+  --color-danger: #8c342c;
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+input[type="date"],
+input[type="time"] {
+  min-height: 3rem;
+}

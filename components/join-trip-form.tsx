@@ -1,0 +1,81 @@
+"use client";
+
+import { useActionState } from "react";
+import { joinTrip, type JoinFormState } from "@/app/trips/actions";
+
+const initialState: JoinFormState = { error: null, saved: false };
+
+export function JoinTripForm({
+  tripId,
+  stops,
+}: {
+  tripId: string;
+  stops: { id: string; name: string }[];
+}) {
+  const [state, formAction, pending] = useActionState(joinTrip, initialState);
+
+  if (stops.length === 0) {
+    return null;
+  }
+
+  return (
+    <form action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
+      <h2 className="font-display text-2xl leading-none text-pine-deep">Vin cu cursa asta</h2>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        Numele și oprirea rămân pe lista acestei curse.
+      </p>
+      <input type="hidden" name="tripId" value={tripId} />
+      <div className="mt-4">
+        <label htmlFor="rider-name" className="text-sm font-semibold">
+          Nume
+        </label>
+        <input
+          id="rider-name"
+          name="name"
+          autoComplete="name"
+          maxLength={60}
+          required
+          disabled={pending}
+          className="mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink"
+        />
+      </div>
+      <fieldset disabled={pending} className="mt-4">
+        <legend className="text-sm font-semibold">Oprirea de urcare</legend>
+        <div className="mt-2 grid gap-2">
+          {stops.map((stop) => (
+            <label
+              key={stop.id}
+              className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 text-base"
+            >
+              <input
+                type="radio"
+                name="stopId"
+                value={stop.id}
+                required
+                className="size-4 accent-pine"
+              />
+              <span className="min-w-0 break-words">{stop.name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {state.error ? (
+        <p role="alert" className="mt-3 text-sm font-medium text-danger">
+          {state.error}
+        </p>
+      ) : null}
+      {state.saved ? (
+        <p role="status" className="mt-3 text-sm font-medium text-pine">
+          Ești pe listă.
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={pending}
+        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+      >
+        {pending ? "Se salvează…" : "Vin cu cursa asta"}
+      </button>
+    </form>
+  );
+}

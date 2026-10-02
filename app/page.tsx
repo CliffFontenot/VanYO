@@ -1,0 +1,44 @@
+import { CITIES } from "@/lib/corridor";
+import { isIsoDate, todayInBucharest } from "@/lib/format";
+import { readParam } from "@/lib/search";
+import { SearchForm } from "@/components/search-form";
+
+export default async function HomePage(props: PageProps<"/">) {
+  const params = await props.searchParams;
+  const today = todayInBucharest();
+  const from = readParam(params.from);
+  const to = readParam(params.to);
+  const date = readParam(params.date);
+
+  return (
+    <div>
+      <p className="text-sm font-semibold tracking-wide text-gold uppercase">
+        Coridor
+      </p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">
+        Caută o cursă
+      </h1>
+      <ol className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-pine">
+        {CITIES.map((city, index) => (
+          <li key={city.id} className="flex items-center gap-2">
+            {index > 0 ? (
+              <span aria-hidden="true" className="text-gold">
+                —
+              </span>
+            ) : null}
+            {city.name}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-6">
+        <SearchForm
+          defaults={{
+            from: from || "bucharest-militari",
+            to: to || "sinaia",
+            date: isIsoDate(date) ? date : today,
+          }}
+        />
+      </div>
+    </div>
+  );
+}

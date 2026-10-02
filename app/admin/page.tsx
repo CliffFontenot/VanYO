@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { AdminGate } from "@/components/admin-gate";
+import { listCatalogTrips } from "@/lib/departures";
+import { todayInBucharest } from "@/lib/format";
+import { readOperatorStatuses } from "@/lib/operator-status";
+import { readRiderReports } from "@/lib/reports";
+import { readRunStates, runForTrip } from "@/lib/run-state";
+import { statusForTrip } from "@/lib/trip-status";
+
+export const metadata: Metadata = {
+  title: "Administrare",
+};
+
+export default async function AdminPage() {
+  const today = todayInBucharest();
+  const [trips, reports, statuses, runs] = await Promise.all([
+    listCatalogTrips(today),
+    readRiderReports(),
+    readOperatorStatuses(),
+    readRunStates(),
+  ]);
+  const rows = trips.map((trip) => ({
+    trip,
+    status: statusForTrip(trip.id, trip.date, reports, statuses),
+    runCode: runForTrip(trip.id, trip.date, runs),
+  }));
+
+  return (
+    <section>
+      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Admin</p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Administrare</h1>
+      <p className="mt-3 text-sm leading-6 text-muted">Fără conturi, plăți sau hărți.</p>
+      <AdminGate today={today} rows={rows} />
+    </section>
+  );
+}

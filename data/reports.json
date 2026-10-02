@@ -1,0 +1,29 @@
+{
+  "source": "rider",
+  "reports": [
+    {
+      "id": "rider-526ca706-bb16-460b-90ce-8108df39c4af",
+      "tripId": "sample-buc-sin-0640",
+      "date": "2026-10-02",
+      "choice": "20",
+      "source": "rider",
+      "reportedAt": "2026-10-02T04:42:38.715Z"
+    },
+    {
+      "id": "rider-fb26af86-56c1-4c87-a5c3-be8f95846d60",
+      "tripId": "sample-buc-sin-0640",
+      "date": "2026-10-02",
+      "choice": "cancelled",
+      "source": "rider",
+      "reportedAt": "2026-10-02T06:26:47.652Z"
+    },
+    {
+      "id": "rider-025b1152-9b89-4618-8551-f8ed9bb6d8ca",
+      "tripId": "sample-buc-sin-0640",
+      "date": "2026-10-02",
+      "choice": "20",
+      "source": "rider",
+      "reportedAt": "2026-10-02T06:26:51.544Z"
+    }
+  ]
+}

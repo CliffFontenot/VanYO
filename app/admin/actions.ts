@@ -1,0 +1,188 @@
+"use server";
+
+import { refresh, revalidatePath } from "next/cache";
+import { getDeparture, saveOperatorTrip, saveOperatorTripLocation } from "@/lib/departures";
+import { isIsoDate, minutesBetween } from "@/lib/format";
+import { saveSampleTripLocation } from "@/lib/locations";
+import { parseLiveLocationUrl } from "@/lib/map-link";
+import { saveOperatorStatus } from "@/lib/operator-status";
+import { isOperatorStatusCode } from "@/lib/trip-status";
+import { isRealisticDuration, resolveStopId } from "@/lib/trips";
+
+export type DepartureFormState = {
+  error: string | null;
+  saved: boolean;
+};
+
+export type StatusFormState = {
+  error: string | null;
+};
+
+export type LocationFormState = {
+  error: string | null;
+  saved: boolean;
+};
+
+export async function addDeparture(
+  _previous: DepartureFormState,
+  formData: FormData,
+): Promise<DepartureFormState> {
+  const operatorName = readOperatorName(formData);
+  if (!operatorName) {
+    return { error: "Scrie numele operatorului.", saved: false };
+  }
+
+  const from = resolveStopId(readText(formData, "from").trim());
+  const to = resolveStopId(readText(formData, "to").trim());
+  if (!from || !to) {
+    return {
+      error: "Alege un oraș din coridor: București, Ploiești sau Sinaia.",
+      saved: false,
+    };
+  }
+  if (from === to) {
+    return { error: "Alege opriri diferite.", saved: false };
+  }
+
+  const date = readText(formData, "date").trim();
+  if (!isIsoDate(date)) {
+    return { error: "Data nu este validă.", saved: false };
+  }
+
+  const departsAt = readTime(formData, "departsAt");
+  if (!departsAt) {
+    return { error: "Ora de plecare nu este validă.", saved: false };
+  }
+  const arrivesAt = readTime(formData, "arrivesAt");
+  if (!arrivesAt) {
+    return { error: "Ora de sosire nu este validă.", saved: false };
+  }
+
+  let minutes: number;
+  try {
+    minutes = minutesBetween(departsAt, arrivesAt);
+  } catch {
+    return { error: "Sosirea trebuie să fie după plecare.", saved: false };
+  }
+  if (!isRealisticDuration(from, to, minutes)) {
+    return { error: "Durata nu se potrivește cu distanța dintre opriri.", saved: false };
+  }
+
+  const priceRon = readInteger(formData, "priceRon");
+  if (priceRon === null || priceRon < 1 || priceRon > 999) {
+    return { error: "Prețul trebuie să fie un număr întreg de RON.", saved: false };
+  }
+
+  const seatsLeft = readInteger(formData, "seatsLeft");
+  if (seatsLeft === null || seatsLeft > 80) {
+    return { error: "Locurile trebuie să fie un număr întreg.", saved: false };
+  }
+
+  const locationUrl = parseLiveLocationUrl(readText(formData, "locationUrl"));
+  if (locationUrl === "invalid") {
+    return { error: "Linkul trebuie să fie o adresă https.", saved: false };
+  }
+
+  const trip = await saveOperatorTrip({
+    operatorName,
+    fromStopId: from,
+    toStopId: to,
+    date,
+    departsAt,
+    arrivesAt,
+    priceRon,
+    seatsLeft,
+    locationUrl,
+  });
+  revalidatePath("/admin");
+  revalidatePath("/trips");
+  revalidatePath(`/trips/${trip.id}`);
+  refresh();
+  return { error: null, saved: true };
+}
+
+export async function setOperatorTripStatus(
+  _previous: StatusFormState,
+  formData: FormData,
+): Promise<StatusFormState> {
+  const tripId = readText(formData, "tripId").trim();
+  const date = readText(formData, "date").trim();
+  const status = readText(formData, "status").trim();
+  const trip = await getDeparture(tripId);
+  if (!trip) {
+    return { error: "Cursa nu există." };
+  }
+  if (trip.date !== date) {
+    return { error: "Data nu se potrivește cu cursa." };
+  }
+  if (!isOperatorStatusCode(status)) {
+    return { error: "Alege La timp, Întârziat sau Anulată." };
+  }
+
+  await saveOperatorStatus({ tripId: trip.id, date: trip.date, code: status });
+  revalidatePath("/admin");
+  revalidatePath("/trips");
+  revalidatePath(`/trips/${trip.id}`);
+  refresh();
+  return { error: null };
+}
+
+export async function setTripLocation(
+  _previous: LocationFormState,
+  formData: FormData,
+): Promise<LocationFormState> {
+  const tripId = readText(formData, "tripId").trim();
+  const trip = await getDeparture(tripId);
+  if (!trip) {
+    return { error: "Cursa nu există.", saved: false };
+  }
+
+  const locationUrl = parseLiveLocationUrl(readText(formData, "locationUrl"));
+  if (locationUrl === "invalid") {
+    return { error: "Linkul trebuie să fie o adresă https.", saved: false };
+  }
+
+  if (trip.id.startsWith("operator-")) {
+    const updated = await saveOperatorTripLocation(trip.id, locationUrl);
+    if (!updated) {
+      return { error: "Cursa nu există.", saved: false };
+    }
+  } else {
+    await saveSampleTripLocation(trip.id, locationUrl);
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/trips");
+  revalidatePath(`/trips/${trip.id}`);
+  refresh();
+  return { error: null, saved: true };
+}
+
+function readOperatorName(formData: FormData): string | null {
+  const name = readText(formData, "operator").trim().replace(/\s+/g, " ");
+  if (name.length < 1 || name.length > 60) {
+    return null;
+  }
+  return name;
+}
+
+function readTime(formData: FormData, key: string): string | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(readText(formData, key).trim());
+  if (!match) {
+    return null;
+  }
+  return `${match[1]}:${match[2]}`;
+}
+
+function readInteger(formData: FormData, key: string): number | null {
+  const raw = readText(formData, key).trim();
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+  return Number(raw);
+}
+
+function readText(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}

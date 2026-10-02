@@ -1,0 +1,172 @@
+{
+  "label": "SAMPLE",
+  "stops": [
+    {
+      "id": "bucharest-militari",
+      "cityId": "bucharest",
+      "name": "București Militari",
+      "label": "SAMPLE"
+    },
+    {
+      "id": "ploiesti-gara-de-sud",
+      "cityId": "ploiesti",
+      "name": "Ploiești Gara de Sud",
+      "label": "SAMPLE"
+    },
+    {
+      "id": "sinaia",
+      "cityId": "sinaia",
+      "name": "Sinaia",
+      "label": "SAMPLE"
+    }
+  ],
+  "operators": [
+    {
+      "id": "sample-prahova",
+      "name": "SAMPLE Prahova",
+      "label": "SAMPLE"
+    },
+    {
+      "id": "sample-carpati",
+      "name": "SAMPLE Carpați",
+      "label": "SAMPLE"
+    }
+  ],
+  "trips": [
+    {
+      "id": "sample-buc-sin-0640",
+      "label": "SAMPLE",
+      "dayOffset": 0,
+      "fromStopId": "bucharest-militari",
+      "toStopId": "sinaia",
+      "departsAt": "06:40",
+      "arrivesAt": "09:00",
+      "priceRon": 45,
+      "operatorId": "sample-prahova",
+      "seatsLeft": 16
+    },
+    {
+      "id": "sample-sin-buc-1720",
+      "label": "SAMPLE",
+      "dayOffset": 0,
+      "fromStopId": "sinaia",
+      "toStopId": "bucharest-militari",
+      "departsAt": "17:20",
+      "arrivesAt": "19:45",
+      "priceRon": 42,
+      "operatorId": "sample-carpati",
+      "seatsLeft": 8
+    },
+    {
+      "id": "sample-buc-plo-0715",
+      "label": "SAMPLE",
+      "dayOffset": 1,
+      "fromStopId": "bucharest-militari",
+      "toStopId": "ploiesti-gara-de-sud",
+      "departsAt": "07:15",
+      "arrivesAt": "08:35",
+      "priceRon": 29,
+      "operatorId": "sample-carpati",
+      "seatsLeft": 20
+    },
+    {
+      "id": "sample-plo-buc-1805",
+      "label": "SAMPLE",
+      "dayOffset": 1,
+      "fromStopId": "ploiesti-gara-de-sud",
+      "toStopId": "bucharest-militari",
+      "departsAt": "18:05",
+      "arrivesAt": "19:25",
+      "priceRon": 31,
+      "operatorId": "sample-prahova",
+      "seatsLeft": 12
+    },
+    {
+      "id": "sample-plo-sin-0910",
+      "label": "SAMPLE",
+      "dayOffset": 2,
+      "fromStopId": "ploiesti-gara-de-sud",
+      "toStopId": "sinaia",
+      "departsAt": "09:10",
+      "arrivesAt": "10:25",
+      "priceRon": 25,
+      "operatorId": "sample-prahova",
+      "seatsLeft": 18
+    },
+    {
+      "id": "sample-sin-plo-1630",
+      "label": "SAMPLE",
+      "dayOffset": 2,
+      "fromStopId": "sinaia",
+      "toStopId": "ploiesti-gara-de-sud",
+      "departsAt": "16:30",
+      "arrivesAt": "17:35",
+      "priceRon": 27,
+      "operatorId": "sample-carpati",
+      "seatsLeft": 9
+    },
+    {
+      "id": "sample-buc-plo-1400",
+      "label": "SAMPLE",
+      "dayOffset": 3,
+      "fromStopId": "bucharest-militari",
+      "toStopId": "ploiesti-gara-de-sud",
+      "departsAt": "14:00",
+      "arrivesAt": "15:20",
+      "priceRon": 35,
+      "operatorId": "sample-carpati",
+      "seatsLeft": 6
+    },
+    {
+      "id": "sample-plo-buc-0800",
+      "label": "SAMPLE",
+      "dayOffset": 4,
+      "fromStopId": "ploiesti-gara-de-sud",
+      "toStopId": "bucharest-militari",
+      "departsAt": "08:00",
+      "arrivesAt": "09:20",
+      "priceRon": 33,
+      "operatorId": "sample-prahova",
+      "seatsLeft": 15
+    },
+    {
+      "id": "sample-buc-sin-1130",
+      "label": "SAMPLE",
+      "dayOffset": 5,
+      "fromStopId": "bucharest-militari",
+      "toStopId": "sinaia",
+      "departsAt": "11:30",
+      "arrivesAt": "13:55",
+      "priceRon": 40,
+      "operatorId": "sample-prahova",
+      "seatsLeft": 11
+    },
+    {
+      "id": "sample-sin-buc-0945",
+      "label": "SAMPLE",
+      "dayOffset": 6,
+      "fromStopId": "sinaia",
+      "toStopId": "bucharest-militari",
+      "departsAt": "09:45",
+      "arrivesAt": "12:05",
+      "priceRon": 38,
+      "operatorId": "sample-carpati",
+      "seatsLeft": 4
+    }
+  ],
+  "operatorTrips": [
+    {
+      "id": "operator-322e24c2-872b-4a8e-afd3-ab1e0c0267b7",
+      "label": "OPERATOR",
+      "date": "2026-10-02",
+      "fromStopId": "sinaia",
+      "toStopId": "bucharest-militari",
+      "departsAt": "12:00",
+      "arrivesAt": "14:00",
+      "priceRon": 50,
+      "operatorName": "Cliff Fontenot",
+      "seatsLeft": 14,
+      "locationUrl": "https://www.google.com/maps/place/Autobaza+TUS/@45.3448239,25.5418915,14.12z/data=!4m10!1m2!2m1!1sSinaia+autobus!3m6!1s0x40b31700674b4a07:0xaf79177724d46f2a!8m2!3d45.3597332!4d25.5520514!15sCg5TaW5haWEgYXV0b2J1c5IBCWJ1c19kZXBvdOABAA!16s%2Fg%2F11x2156jxp?entry=ttu&g_ep=EgoyMDI2MDkzMC4wIKXMDSoASAFQAw%3D%3D"
+    }
+  ]
+}
