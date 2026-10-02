@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     "192.168.*.*",
     "10.*.*.*",
     "*.local",
+    // Cloudflare quick tunnel (HTTPS for phone GPS tests). The subdomain changes on every run.
+    "*.trycloudflare.com",
     ...Array.from({ length: 16 }, (_, index) => `172.${index + 16}.*.*`),
   ],
 };
