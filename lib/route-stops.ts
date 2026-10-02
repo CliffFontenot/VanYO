@@ -2,7 +2,7 @@ import type { RunCode } from "@/lib/run";
 import { STOPS, type Stop, type StopId } from "@/lib/trips";
 
 /**
- * No phone GPS. Until the trip is marked În curs, the next stop is the origin.
+ * Phone GPS does not move the stop. Until the trip is marked În curs, the next stop is the origin.
  * În curs advances one stop. Finalizată has no next stop.
  */
 export function nextStop(

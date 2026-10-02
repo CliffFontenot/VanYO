@@ -50,9 +50,10 @@ export default async function DrivePage(props: DrivePageProps) {
       <p className="mt-4 text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Condu cursa</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Același nume ca la administrare. Fără GPS pe telefon.
+        Același nume ca la administrare. La În curs, telefonul trimite locația.
       </p>
       <DriveGate
+        key={trip.id}
         view={{
           id: trip.id,
           fromStopName: trip.fromStopName,

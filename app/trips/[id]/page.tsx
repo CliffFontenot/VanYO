@@ -3,16 +3,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DelayReportForm } from "@/components/delay-report-form";
 import { JoinTripForm } from "@/components/join-trip-form";
-import { LiveLocation } from "@/components/live-location";
 import { RunLabel } from "@/components/run-label";
 import { SampleBadge } from "@/components/sample-badge";
 import { StatusPill } from "@/components/status-pill";
+import { TripPosition } from "@/components/trip-position";
 import { TripRoute } from "@/components/trip-route";
 import { WaitingCounts } from "@/components/waiting-counts";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
 import { formatDateRo, formatRon, formatSeats } from "@/lib/format";
 import { readOperatorStatuses } from "@/lib/operator-status";
+import { currentInstant } from "@/lib/phone-position";
+import { positionForTrip, readPositions } from "@/lib/positions";
 import { readRiderReports } from "@/lib/reports";
 import { boardingStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
@@ -31,12 +33,13 @@ export async function generateMetadata(
 
 export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
   const { id } = await props.params;
-  const [trip, reports, statuses, boardings, runs] = await Promise.all([
+  const [trip, reports, statuses, boardings, runs, positions] = await Promise.all([
     getDeparture(id),
     readRiderReports(),
     readOperatorStatuses(),
     readBoardings(),
     readRunStates(),
+    readPositions(),
   ]);
   if (!trip) {
     notFound();
@@ -106,7 +109,13 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         </dl>
       </div>
 
-      <LiveLocation url={trip.locationUrl} />
+      <TripPosition
+        key={trip.id}
+        tripId={trip.id}
+        locationUrl={trip.locationUrl}
+        position={positionForTrip(trip.id, positions)}
+        now={currentInstant()}
+      />
       <WaitingCounts stops={waiting} />
       <JoinTripForm
         tripId={trip.id}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { LiveLocation } from "@/components/live-location";
 import { OperatorUnlock } from "@/components/operator-unlock";
+import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker";
 import { RunForm } from "@/components/run-form";
 import { RunLabel } from "@/components/run-label";
 import { StatusPill } from "@/components/status-pill";
@@ -34,6 +35,8 @@ export function DriveGate({ view }: { view: DriveView }) {
 }
 
 function DriveDesk({ view }: { view: DriveView }) {
+  const tracking = usePhoneTracking(view.id, view.runCode === "in-progress");
+
   return (
     <div className="mt-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -70,7 +73,12 @@ function DriveDesk({ view }: { view: DriveView }) {
       </section>
 
       <WaitingCounts stops={view.waiting} showNames />
-      <RunForm tripId={view.id} runCode={view.runCode} />
+      <RunForm
+        tripId={view.id}
+        runCode={view.runCode}
+        onMarkInProgress={tracking.beginTracking}
+      />
+      <PhoneTrackingNote tracking={tracking} />
       <LiveLocation url={view.locationUrl} />
       <Link
         href={`/trips/${view.id}`}

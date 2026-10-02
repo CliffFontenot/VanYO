@@ -6,7 +6,15 @@ import { RUN_CODES, RUN_LABEL, type RunCode } from "@/lib/run";
 
 const initialState: RunFormState = { error: null };
 
-export function RunForm({ tripId, runCode }: { tripId: string; runCode: RunCode | null }) {
+export function RunForm({
+  tripId,
+  runCode,
+  onMarkInProgress,
+}: {
+  tripId: string;
+  runCode: RunCode | null;
+  onMarkInProgress: () => void;
+}) {
   const [state, formAction, pending] = useActionState(setTripRun, initialState);
 
   return (
@@ -24,6 +32,11 @@ export function RunForm({ tripId, runCode }: { tripId: string; runCode: RunCode 
                 name="run"
                 value={code}
                 aria-pressed={active}
+                onClick={() => {
+                  if (code === "in-progress") {
+                    onMarkInProgress();
+                  }
+                }}
                 className={
                   active
                     ? "h-10 rounded-xl bg-pine px-3 text-sm font-semibold text-paper"

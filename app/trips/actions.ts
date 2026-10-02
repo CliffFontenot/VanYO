@@ -3,6 +3,8 @@
 import { refresh, revalidatePath } from "next/cache";
 import { saveBoarding } from "@/lib/boardings";
 import { getDeparture } from "@/lib/departures";
+import type { PhoneFix } from "@/lib/phone-position";
+import { positionForTrip, readPositions } from "@/lib/positions";
 import { addRiderReport } from "@/lib/reports";
 import { boardingStops } from "@/lib/route-stops";
 import { isDelayChoice } from "@/lib/trip-status";
@@ -80,4 +82,21 @@ export async function joinTrip(
   revalidatePath(`/drive/${trip.id}`);
   refresh();
   return { error: null, saved: true };
+}
+
+export async function readPhonePosition(tripId: string): Promise<PhoneFix | null> {
+  const trip = await getDeparture(tripId);
+  if (!trip) {
+    return null;
+  }
+  const positions = await readPositions();
+  const position = positionForTrip(trip.id, positions);
+  if (!position) {
+    return null;
+  }
+  return {
+    latitude: position.latitude,
+    longitude: position.longitude,
+    recordedAt: position.recordedAt,
+  };
 }
