@@ -1,15 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { CancelTestPaymentButton } from "@/components/cancel-test-payment";
 import { LiveLocation } from "@/components/live-location";
-import { OcasieBoard, type AcceptedOcasieCard, type OpenOcasieCard } from "@/components/ocazie-board";
+import {
+  AcceptedOcasiePayments,
+  OcasieBoard,
+  type AcceptedOcasieCard,
+  type OpenOcasieCard,
+} from "@/components/ocazie-board";
 import { OperatorUnlock } from "@/components/operator-unlock";
 import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker";
 import { RunForm } from "@/components/run-form";
 import { RunLabel } from "@/components/run-label";
 import { StatusPill } from "@/components/status-pill";
-import { WaitingCounts } from "@/components/waiting-counts";
+import { TestPaymentLine } from "@/components/test-payment-line";
+import { formatPeople } from "@/lib/format";
 import type { RunCode } from "@/lib/run";
+import type { ShownPaymentStatus } from "@/lib/test-payment";
 import type { TripStatus } from "@/lib/trip-status";
 
 export type DriveView = {
@@ -23,7 +31,19 @@ export type DriveView = {
   locationUrl: string | null;
   runCode: RunCode | null;
   next: { finished: true } | { finished: false; stopName: string };
-  waiting: { stopId: string; stopName: string; count: number; names: string[] }[];
+  waiting: {
+    stopId: string;
+    stopName: string;
+    count: number;
+    riders: {
+      id: string;
+      name: string;
+      statusLabel: ShownPaymentStatus;
+      amountRon: number | null;
+      paidAt: string | null;
+      paymentId: string | null;
+    }[];
+  }[];
   status: TripStatus;
   ocasieActive: boolean;
   openOcasii: OpenOcasieCard[];
@@ -35,6 +55,52 @@ export function DriveGate({ view }: { view: DriveView }) {
     <OperatorUnlock>
       <DriveDesk view={view} />
     </OperatorUnlock>
+  );
+}
+
+function DriveWaiting({
+  tripId,
+  stops,
+}: {
+  tripId: string;
+  stops: DriveView["waiting"];
+}) {
+  if (stops.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="mt-4 rounded-3xl border border-line bg-card p-4">
+      <h2 className="font-display text-2xl leading-none text-pine-deep">Cine așteaptă</h2>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        TEST · fără încasare. Anulat readuce locurile.
+      </p>
+      <ul className="mt-4 flex flex-col gap-4">
+        {stops.map((stop) => (
+          <li key={stop.stopId} className="min-w-0">
+            <p className="font-semibold break-words">{stop.stopName}</p>
+            <p className="mt-1 text-sm tabular-nums text-muted">{formatPeople(stop.count)}</p>
+            {stop.riders.length > 0 ? (
+              <ul className="mt-2 flex flex-col gap-3">
+                {stop.riders.map((rider) => (
+                  <li key={rider.id} className="min-w-0">
+                    <p className="text-sm break-words">{rider.name}</p>
+                    <TestPaymentLine
+                      statusLabel={rider.statusLabel}
+                      amountRon={rider.amountRon}
+                      paidAt={rider.paidAt}
+                    />
+                    {rider.paymentId ? (
+                      <CancelTestPaymentButton tripId={tripId} paymentId={rider.paymentId} />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -76,14 +142,16 @@ function DriveDesk({ view }: { view: DriveView }) {
         )}
       </section>
 
-      <WaitingCounts stops={view.waiting} showNames />
+      <DriveWaiting tripId={view.id} stops={view.waiting} />
       {view.ocasieActive ? (
         <OcasieBoard
           tripId={view.id}
           openOcasii={view.openOcasii}
           acceptedOcasii={view.acceptedOcasii}
         />
-      ) : null}
+      ) : (
+        <AcceptedOcasiePayments tripId={view.id} items={view.acceptedOcasii} framed />
+      )}
       <RunForm
         tripId={view.id}
         runCode={view.runCode}

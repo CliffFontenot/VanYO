@@ -15,6 +15,8 @@ import {
 import { isIsoDate, minutesBetween, todayInBucharest } from "@/lib/format";
 import { readLocationMap } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
+import { readPayments } from "@/lib/payments";
+import { seatsAfterPayments } from "@/lib/test-payment";
 
 const catalogPath = path.join(process.cwd(), "data", "catalog.json");
 
@@ -56,9 +58,10 @@ export async function listCatalogTrips(today = todayInBucharest()): Promise<Trip
     readOperatorTripsFromDisk(),
     readLocationMap(),
   ]);
-  return [...listSampleTrips(today), ...operatorTrips.map(toTrip)]
+  const trips = [...listSampleTrips(today), ...operatorTrips.map(toTrip)]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
+  return applyPaidSeats(trips);
 }
 
 export async function searchDepartures(
@@ -75,12 +78,28 @@ export async function searchDepartures(
   const added = operatorTrips
     .filter((trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date)
     .map(toTrip);
-  return [...searchTrips(from, to, date, today), ...added]
+  const trips = [...searchTrips(from, to, date, today), ...added]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
+  return applyPaidSeats(trips);
 }
 
 export async function getDeparture(id: string, today = todayInBucharest()): Promise<Trip | undefined> {
+  const trip = await readRawDeparture(id, today);
+  if (!trip) {
+    return undefined;
+  }
+  const [withSeats] = await applyPaidSeats([trip]);
+  return withSeats;
+}
+
+/** Catalog seats, before TEST payments. */
+export async function tripSeatCapacity(id: string, today = todayInBucharest()): Promise<number | null> {
+  const trip = await readRawDeparture(id, today);
+  return trip ? trip.seatsLeft : null;
+}
+
+async function readRawDeparture(id: string, today: string): Promise<Trip | undefined> {
   const sample = getTrip(id, today);
   if (sample) {
     const locations = await readLocationMap();
@@ -90,6 +109,17 @@ export async function getDeparture(id: string, today = todayInBucharest()): Prom
   const operatorTrips = await readOperatorTripsFromDisk();
   const record = operatorTrips.find((trip) => trip.id === id);
   return record ? toTrip(record) : undefined;
+}
+
+async function applyPaidSeats(trips: Trip[]): Promise<Trip[]> {
+  if (trips.length === 0) {
+    return trips;
+  }
+  const payments = await readPayments();
+  return trips.map((trip) => ({
+    ...trip,
+    seatsLeft: seatsAfterPayments(trip.seatsLeft, payments, trip.id, trip.date),
+  }));
 }
 
 export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {

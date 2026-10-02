@@ -13,9 +13,11 @@ import {
 } from "@/lib/ocazie";
 import { readOcasii } from "@/lib/ocasii";
 import { readOperatorStatuses } from "@/lib/operator-status";
+import { readPayments } from "@/lib/payments";
 import { readRiderReports } from "@/lib/reports";
 import { nextStop } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
+import { PAID_STATUS, UNPAID_STATUS, paidRecordFor } from "@/lib/test-payment";
 import { statusForTrip } from "@/lib/trip-status";
 
 type DrivePageProps = {
@@ -38,27 +40,77 @@ export default async function DrivePage(props: DrivePageProps) {
     notFound();
   }
 
-  const [boardings, reports, statuses, runs] = await Promise.all([
+  const [boardings, reports, statuses, runs, payments, ocasii] = await Promise.all([
     readBoardings(),
     readRiderReports(),
     readOperatorStatuses(),
     readRunStates(),
+    readPayments(),
+    readOcasii(),
   ]);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const ocasieActive = runCode === "in-progress";
-  const ocasii = ocasieActive ? await readOcasii() : [];
-  const openOcasii = openOcasiiForTrip(ocasii, trip.id).map((request) => ({
-    id: request.id,
-    name: request.name,
-    headcount: request.headcount,
-    note: request.note,
-    pinLabel: pinSourceLabel(request.pinSource),
-    legLabel: nearestLegLabel(request.latitude, request.longitude),
-  }));
-  const acceptedOcasii = acceptedOcasiiForTrip(ocasii, trip.id).map((request) => ({
-    id: request.id,
-    name: request.name,
-    headcount: request.headcount,
+  const openOcasii = ocasieActive
+    ? openOcasiiForTrip(ocasii, trip.id).map((request) => ({
+        id: request.id,
+        name: request.name,
+        headcount: request.headcount,
+        note: request.note,
+        pinLabel: pinSourceLabel(request.pinSource),
+        legLabel: nearestLegLabel(request.latitude, request.longitude),
+      }))
+    : [];
+  const acceptedOcasii = acceptedOcasiiForTrip(ocasii, trip.id).map((request) => {
+    const found = paidRecordFor(payments, "ocazie", request.id);
+    const payment = found && found.tripId === trip.id && found.date === trip.date ? found : undefined;
+    if (!payment) {
+      return {
+        id: request.id,
+        name: request.name,
+        headcount: request.headcount,
+        statusLabel: UNPAID_STATUS,
+        amountRon: null,
+        paidAt: null,
+        paymentId: null,
+      };
+    }
+    return {
+      id: request.id,
+      name: request.name,
+      headcount: request.headcount,
+      statusLabel: PAID_STATUS,
+      amountRon: payment.amountRon,
+      paidAt: payment.paidAt,
+      paymentId: payment.id,
+    };
+  });
+  const waiting = waitingForTrip(trip, boardings).map((stop) => ({
+    stopId: stop.stopId,
+    stopName: stop.stopName,
+    count: stop.count,
+    riders: stop.riders.map((rider) => {
+      const found = paidRecordFor(payments, "boarding", rider.id);
+      const payment =
+        found && found.tripId === trip.id && found.date === trip.date ? found : undefined;
+      if (!payment) {
+        return {
+          id: rider.id,
+          name: rider.name,
+          statusLabel: UNPAID_STATUS,
+          amountRon: trip.priceRon,
+          paidAt: null,
+          paymentId: null,
+        };
+      }
+      return {
+        id: rider.id,
+        name: rider.name,
+        statusLabel: PAID_STATUS,
+        amountRon: payment.amountRon,
+        paidAt: payment.paidAt,
+        paymentId: payment.id,
+      };
+    }),
   }));
 
   return (
@@ -87,7 +139,7 @@ export default async function DrivePage(props: DrivePageProps) {
           locationUrl: trip.locationUrl,
           runCode,
           next: nextStop(trip.fromStopId, trip.toStopId, runCode),
-          waiting: waitingForTrip(trip, boardings),
+          waiting,
           status: statusForTrip(trip.id, trip.date, reports, statuses),
           ocasieActive,
           openOcasii,

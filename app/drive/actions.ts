@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { getDeparture } from "@/lib/departures";
+import { cancelTestPaymentRecord } from "@/lib/payments";
 import { POSITION_NOT_RUNNING_ERROR, isLatitude, isLongitude } from "@/lib/phone-position";
 import { savePhonePosition as writePhonePosition } from "@/lib/positions";
 import { isRunCode } from "@/lib/run";
@@ -61,5 +62,39 @@ export async function savePhonePosition(
     latitude,
     longitude,
   });
+  return { error: null };
+}
+
+export type CancelPaymentState = {
+  error: string | null;
+};
+
+export async function cancelTestPayment(
+  _previous: CancelPaymentState,
+  formData: FormData,
+): Promise<CancelPaymentState> {
+  const tripId = String(formData.get("tripId") ?? "").trim();
+  const paymentId = String(formData.get("paymentId") ?? "").trim();
+  const trip = await getDeparture(tripId);
+  if (!trip) {
+    return { error: "Cursa nu există." };
+  }
+
+  const result = await cancelTestPaymentRecord(paymentId, trip.id, trip.date);
+  if (!result.ok) {
+    if (result.reason === "already") {
+      return { error: "Plata este deja marcată Anulat." };
+    }
+    return { error: "Plata nu există." };
+  }
+
+  revalidatePath(`/drive/${trip.id}`);
+  revalidatePath(`/trips/${trip.id}`);
+  revalidatePath("/trips");
+  revalidatePath("/admin");
+  if (result.payment.subject === "ocazie") {
+    revalidatePath(`/ocasie/${result.payment.subjectId}`);
+  }
+  refresh();
   return { error: null };
 }

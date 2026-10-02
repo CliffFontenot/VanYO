@@ -29,7 +29,9 @@ export default async function AdminPage() {
     <section>
       <p className="text-sm font-semibold tracking-wide text-gold uppercase">Admin</p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Administrare</h1>
-      <p className="mt-3 text-sm leading-6 text-muted">Fără conturi, plăți sau hărți.</p>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        Fără conturi. Plățile sunt TEST și nu încasează bani.
+      </p>
       <AdminGate today={today} rows={rows} />
     </section>
   );

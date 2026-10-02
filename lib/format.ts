@@ -29,6 +29,18 @@ export function isIsoDate(value: string): boolean {
   );
 }
 
+export function formatDateTimeRo(isoInstant: string): string {
+  const date = new Date(isoInstant);
+  if (Number.isNaN(date.getTime())) {
+    return isoInstant;
+  }
+  return new Intl.DateTimeFormat("ro-RO", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: BUCHAREST_TIME_ZONE,
+  }).format(date);
+}
+
 export function formatDateRo(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));

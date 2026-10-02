@@ -2,7 +2,6 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getDeparture } from "@/lib/departures";
 import {
   cleanOcasieName,
   cleanOcasieNote,
@@ -10,7 +9,10 @@ import {
   parseHeadcount,
   roundStoredPin,
 } from "@/lib/ocazie";
-import { acceptOcasie, ignoreOcasie, saveOcasie } from "@/lib/ocasii";
+import { getDeparture, tripSeatCapacity } from "@/lib/departures";
+import { saveTestPayment } from "@/lib/payments";
+import { acceptOcasie, ignoreOcasie, readOcasie, saveOcasie } from "@/lib/ocasii";
+import { parsePaymentRon } from "@/lib/test-payment";
 import { POSITION_NOT_RUNNING_ERROR } from "@/lib/phone-position";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 
@@ -104,4 +106,65 @@ export async function decideOcasie(
   revalidatePath(`/ocasie/${ocasieId}`);
   refresh();
   return { error: null };
+}
+
+export type OcasiePayState = {
+  error: string | null;
+  paid: boolean;
+  amountRon: number | null;
+  paidAt: string | null;
+};
+
+export async function payOcasie(
+  previous: OcasiePayState,
+  formData: FormData,
+): Promise<OcasiePayState> {
+  const ocasieId = String(formData.get("ocazieId") ?? "").trim();
+  const amountRon = parsePaymentRon(String(formData.get("amountRon") ?? ""));
+  if (amountRon === null) {
+    return { ...previous, error: "Prețul trebuie să fie un număr întreg de RON." };
+  }
+
+  const request = await readOcasie(ocasieId);
+  if (!request) {
+    return { ...previous, error: "Ocazia nu există." };
+  }
+  if (request.status !== "accepted" || !request.acceptedTripId) {
+    return { ...previous, error: "Ocazia nu este acceptată." };
+  }
+
+  const trip = await getDeparture(request.acceptedTripId);
+  if (!trip) {
+    return { ...previous, error: "Cursa nu există." };
+  }
+  const capacity = await tripSeatCapacity(trip.id);
+  if (capacity === null) {
+    return { ...previous, error: "Cursa nu există." };
+  }
+
+  const result = await saveTestPayment({
+    subject: "ocazie",
+    subjectId: request.id,
+    tripId: trip.id,
+    date: trip.date,
+    amountRon,
+    headcount: request.headcount,
+    capacity,
+  });
+  if (!result.ok) {
+    return { ...previous, error: "Nu sunt destule locuri libere." };
+  }
+
+  revalidatePath(`/ocasie/${request.id}`);
+  revalidatePath(`/trips/${trip.id}`);
+  revalidatePath("/trips");
+  revalidatePath(`/drive/${trip.id}`);
+  revalidatePath("/admin");
+  refresh();
+  return {
+    error: null,
+    paid: true,
+    amountRon: result.payment.amountRon,
+    paidAt: result.payment.paidAt,
+  };
 }

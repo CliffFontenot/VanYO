@@ -119,10 +119,11 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       <WaitingCounts stops={waiting} />
       <JoinTripForm
         tripId={trip.id}
+        priceRon={trip.priceRon}
         stops={stops.map((stop) => ({ id: stop.id, name: stop.name }))}
       />
       <p className="mt-4 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-6 text-ink">
-        Acestea sunt date {trip.label}. Aplicația nu vinde bilete.
+        Acestea sunt date {trip.label}. Plata din app este TEST și nu încasează bani.
       </p>
       <DelayReportForm tripId={trip.id} />
     </article>

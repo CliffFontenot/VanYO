@@ -2,14 +2,24 @@
 
 import { useActionState } from "react";
 import { joinTrip, type JoinFormState } from "@/app/trips/actions";
+import { TestBadge } from "@/components/test-badge";
+import { formatDateTimeRo, formatRon } from "@/lib/format";
 
-const initialState: JoinFormState = { error: null, saved: false };
+const initialState: JoinFormState = {
+  error: null,
+  saved: false,
+  paid: false,
+  amountRon: null,
+  paidAt: null,
+};
 
 export function JoinTripForm({
   tripId,
+  priceRon,
   stops,
 }: {
   tripId: string;
+  priceRon: number;
   stops: { id: string; name: string }[];
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
@@ -64,18 +74,45 @@ export function JoinTripForm({
           {state.error}
         </p>
       ) : null}
-      {state.saved ? (
+      {state.saved && !state.paid ? (
         <p role="status" className="mt-3 text-sm font-medium text-pine">
           Ești pe listă.
         </p>
       ) : null}
       <button
         type="submit"
+        name="intent"
+        value="join"
         disabled={pending}
         className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Vin cu cursa asta"}
       </button>
+      <div className="mt-4 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-semibold text-muted">Preț loc</p>
+          <TestBadge />
+        </div>
+        <p className="mt-1 font-display text-2xl tabular-nums text-pine-deep">{formatRon(priceRon)}</p>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Butonul nu apelează o rețea de carduri și nu încasează bani.
+        </p>
+        {state.paid && state.amountRon !== null && state.paidAt ? (
+          <p role="status" className="mt-3 text-sm font-medium text-pine">
+            Achitat (test) · {formatRon(state.amountRon)} · {formatDateTimeRo(state.paidAt)}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          name="intent"
+          value="pay"
+          formNoValidate
+          disabled={pending}
+          className="mt-4 h-12 w-full rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep disabled:opacity-60"
+        >
+          Plătesc în app (test)
+        </button>
+      </div>
     </form>
   );
 }

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OcasiePayForm } from "@/components/ocazie-pay-form";
 import { OcasieWatch } from "@/components/ocazie-watch";
+import { getDeparture } from "@/lib/departures";
 import { formatPeople } from "@/lib/format";
 import { acceptedTripName, nearestLegLabel, OCASIE_STATUS_LABEL, pinSourceLabel } from "@/lib/ocazie";
 import { readOcasie } from "@/lib/ocasii";
-import { getDeparture } from "@/lib/departures";
+import { readPayments } from "@/lib/payments";
+import { paidRecordFor } from "@/lib/test-payment";
 
 type OcasiePageProps = {
   params: Promise<{ id: string }>;
@@ -30,6 +33,8 @@ export default async function OcasiePage(props: OcasiePageProps) {
   const trip = request.acceptedTripId ? await getDeparture(request.acceptedTripId) : undefined;
   const tripName = trip ? acceptedTripName(trip) : null;
   const leg = nearestLegLabel(request.latitude, request.longitude);
+  const payments = request.status === "accepted" ? await readPayments() : [];
+  const paid = paidRecordFor(payments, "ocazie", request.id);
 
   return (
     <article>
@@ -52,6 +57,13 @@ export default async function OcasiePage(props: OcasiePageProps) {
           Cererea este deschisă. Fără plată. O cursă în curs o poate accepta.
         </p>
       )}
+      {request.status === "accepted" ? (
+        <OcasiePayForm
+          ocasieId={request.id}
+          paidAmountRon={paid?.amountRon ?? null}
+          paidAt={paid?.paidAt ?? null}
+        />
+      ) : null}
       <dl className="mt-6 rounded-3xl border border-line bg-card p-4">
         <div>
           <dt className="text-sm font-semibold text-muted">Nume</dt>

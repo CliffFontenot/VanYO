@@ -2,7 +2,10 @@
 
 import { useActionState } from "react";
 import { decideOcasie, type OcasieDecisionState } from "@/app/ocasie/actions";
+import { CancelTestPaymentButton } from "@/components/cancel-test-payment";
+import { TestPaymentLine } from "@/components/test-payment-line";
 import { formatPeople } from "@/lib/format";
+import type { ShownPaymentStatus } from "@/lib/test-payment";
 
 export type OpenOcasieCard = {
   id: string;
@@ -17,6 +20,10 @@ export type AcceptedOcasieCard = {
   id: string;
   name: string;
   headcount: number;
+  statusLabel: ShownPaymentStatus;
+  amountRon: number | null;
+  paidAt: string | null;
+  paymentId: string | null;
 };
 
 const initialState: OcasieDecisionState = { error: null };
@@ -47,19 +54,62 @@ export function OcasieBoard({
           ))}
         </ul>
       )}
-      {acceptedOcasii.length > 0 ? (
-        <div className="mt-6 border-t border-line pt-4">
-          <h3 className="text-sm font-semibold">Acceptate</h3>
-          <ul className="mt-3 flex flex-col gap-2">
-            {acceptedOcasii.map((item) => (
-              <li key={item.id} className="min-w-0 text-sm break-words">
-                <span className="font-semibold">{item.name}</span>
-                <span className="text-muted"> · {formatPeople(item.headcount)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <AcceptedOcasiePayments tripId={tripId} items={acceptedOcasii} />
+    </section>
+  );
+}
+
+export function AcceptedOcasiePayments({
+  tripId,
+  items,
+  framed = false,
+}: {
+  tripId: string;
+  items: AcceptedOcasieCard[];
+  framed?: boolean;
+}) {
+  if (items.length === 0) {
+    return null;
+  }
+
+  const list = (
+    <ul className="mt-3 flex flex-col gap-3">
+      {items.map((item) => (
+        <li key={item.id} className="min-w-0 text-sm break-words">
+          <span className="font-semibold">{item.name}</span>
+          <span className="text-muted"> · {formatPeople(item.headcount)}</span>
+          <TestPaymentLine
+            statusLabel={item.statusLabel}
+            amountRon={item.amountRon}
+            paidAt={item.paidAt}
+          />
+          {item.paymentId ? (
+            <CancelTestPaymentButton tripId={tripId} paymentId={item.paymentId} />
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (!framed) {
+    return (
+      <div className="mt-6 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold">Acceptate</h3>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          TEST · fără încasare. Anulat readuce locurile.
+        </p>
+        {list}
+      </div>
+    );
+  }
+
+  return (
+    <section className="mt-4 rounded-3xl border border-line bg-card p-4">
+      <h2 className="font-display text-2xl leading-none text-pine-deep">Ocazii acceptate</h2>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        TEST · fără încasare. Anulat readuce locurile.
+      </p>
+      {list}
     </section>
   );
 }

@@ -21,11 +21,17 @@ export type Boarding = {
   reportedAt: string;
 };
 
+export type WaitingRider = {
+  id: string;
+  name: string;
+};
+
 export type WaitingStop = {
   stopId: StopId;
   stopName: string;
   count: number;
   names: string[];
+  riders: WaitingRider[];
 };
 
 export async function readBoardings(): Promise<Boarding[]> {
@@ -98,8 +104,26 @@ export function waitingForTrip(
       stopName: stop.name,
       count: people.length,
       names: people.map((person) => person.name),
+      riders: people.map((person) => ({ id: person.id, name: person.name })),
     };
   });
+}
+
+export function boardingForName(
+  boardings: readonly Boarding[],
+  tripId: string,
+  date: string,
+  name: string,
+): Boarding | undefined {
+  const cleaned = cleanName(name);
+  if (!cleaned) {
+    return undefined;
+  }
+  const key = nameKey(cleaned);
+  return boardings.find(
+    (boarding) =>
+      boarding.tripId === tripId && boarding.date === date && nameKey(boarding.name) === key,
+  );
 }
 
 function cleanName(value: string): string | null {

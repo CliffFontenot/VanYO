@@ -1,14 +1,15 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
-import { saveBoarding } from "@/lib/boardings";
-import { getDeparture } from "@/lib/departures";
+import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
+import { getDeparture, tripSeatCapacity } from "@/lib/departures";
+import { saveTestPayment } from "@/lib/payments";
 import type { PhoneFix } from "@/lib/phone-position";
 import { positionForTrip, readPositions } from "@/lib/positions";
 import { addRiderReport } from "@/lib/reports";
 import { boardingStops } from "@/lib/route-stops";
 import { isDelayChoice } from "@/lib/trip-status";
-import { isStopId } from "@/lib/trips";
+import { isStopId, type Trip } from "@/lib/trips";
 
 export type ReportFormState = {
   error: string | null;
@@ -47,28 +48,39 @@ export async function reportDelay(
 export type JoinFormState = {
   error: string | null;
   saved: boolean;
+  paid: boolean;
+  amountRon: number | null;
+  paidAt: string | null;
 };
 
 export async function joinTrip(
   _previous: JoinFormState,
   formData: FormData,
 ): Promise<JoinFormState> {
+  const intent = String(formData.get("intent") ?? "join").trim();
   const tripId = String(formData.get("tripId") ?? "").trim();
-  const stopId = String(formData.get("stopId") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
   const trip = await getDeparture(tripId);
   if (!trip) {
-    return { error: "Cursa nu există.", saved: false };
+    return unpaid({ error: "Cursa nu există." });
   }
   if (!name) {
-    return { error: "Scrie numele.", saved: false };
+    return unpaid({ error: "Scrie numele." });
   }
   if (name.length > 60) {
-    return { error: "Numele este prea lung.", saved: false };
+    return unpaid({ error: "Numele este prea lung." });
   }
+  if (intent === "pay") {
+    return payListedSeat(trip, name);
+  }
+  if (intent !== "join") {
+    return unpaid({ error: "Alege o acțiune." });
+  }
+
+  const stopId = String(formData.get("stopId") ?? "").trim();
   const allowed = boardingStops(trip.fromStopId, trip.toStopId).some((stop) => stop.id === stopId);
   if (!isStopId(stopId) || !allowed) {
-    return { error: "Alege oprirea de urcare.", saved: false };
+    return unpaid({ error: "Alege oprirea de urcare." });
   }
 
   await saveBoarding({
@@ -81,7 +93,50 @@ export async function joinTrip(
   revalidatePath("/trips");
   revalidatePath(`/drive/${trip.id}`);
   refresh();
-  return { error: null, saved: true };
+  return { error: null, saved: true, paid: false, amountRon: null, paidAt: null };
+}
+
+async function payListedSeat(trip: Trip, name: string): Promise<JoinFormState> {
+  const boardings = await readBoardings();
+  const boarding = boardingForName(boardings, trip.id, trip.date, name);
+  if (!boarding) {
+    return unpaid({ error: "Mai întâi apasă Vin cu cursa asta." });
+  }
+
+  const capacity = await tripSeatCapacity(trip.id);
+  if (capacity === null) {
+    return unpaid({ error: "Cursa nu există." });
+  }
+
+  const result = await saveTestPayment({
+    subject: "boarding",
+    subjectId: boarding.id,
+    tripId: trip.id,
+    date: trip.date,
+    amountRon: trip.priceRon,
+    headcount: 1,
+    capacity,
+  });
+  if (!result.ok) {
+    return unpaid({ error: "Nu sunt destule locuri libere." });
+  }
+
+  revalidatePath(`/trips/${trip.id}`);
+  revalidatePath("/trips");
+  revalidatePath(`/drive/${trip.id}`);
+  revalidatePath("/admin");
+  refresh();
+  return {
+    error: null,
+    saved: true,
+    paid: true,
+    amountRon: result.payment.amountRon,
+    paidAt: result.payment.paidAt,
+  };
+}
+
+function unpaid(input: { error: string }): JoinFormState {
+  return { error: input.error, saved: false, paid: false, amountRon: null, paidAt: null };
 }
 
 export async function readPhonePosition(tripId: string): Promise<PhoneFix | null> {
