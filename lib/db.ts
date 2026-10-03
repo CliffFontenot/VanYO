@@ -25,8 +25,10 @@ export function getSql(): Sql {
   }
   if (!state.client) {
     try {
+      // Vercel's DATABASE_URL must be the Supabase transaction pooler URI (port 6543); the Mac can keep the session pooler.
       state.client = postgres(url, {
-        max: 5,
+        prepare: false,
+        max: process.env.VERCEL ? 1 : 5,
         idle_timeout: 20,
         connect_timeout: 10,
         onnotice: () => undefined,

@@ -1,8 +1,9 @@
 const PRIVATE_V4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)\d{1,3}\.\d{1,3}$/;
 const TUNNEL_HOST = /^(?:[a-z0-9-]+\.)+trycloudflare\.com$/i;
 const LOCAL_HOST = /^(?:[a-z0-9-]+\.)+local$/i;
+const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
-/** Origin of this request, for Stripe return URLs. Loopback is not rewritten. */
+/** Origin of this request, for Stripe return URLs. Public hosts such as the Vercel URL are kept. Loopback is not rewritten. */
 export function browserOriginFrom(hostHeader: string, protoHeader: string): string | null {
   const host = firstHeader(hostHeader);
   if (!host || host.length > 255 || /[\s\\/?#@]/.test(host)) {
@@ -49,7 +50,7 @@ function isCheckoutHost(hostname: string): boolean {
   if (PRIVATE_V4.test(hostname) || TUNNEL_HOST.test(hostname) || LOCAL_HOST.test(hostname)) {
     return true;
   }
-  return false;
+  return PUBLIC_HOST.test(hostname);
 }
 
 function isLocalHttp(hostname: string): boolean {
