@@ -119,7 +119,22 @@ const STATEMENTS = [
   )`,
 ] as const;
 
+/** Table and index names created above, for the cheap existence check. */
+const RELATIONS = STATEMENTS.map((statement) => /IF NOT EXISTS (\w+)/.exec(statement)?.[1]).filter(
+  (name): name is string => Boolean(name),
+);
+
 export async function ensureSchema(sql: Sql): Promise<void> {
+  // Every cold start runs this. Skip the DDL (CREATE INDEX takes a table lock) when all exist.
+  const [found] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n
+    FROM pg_class c
+    JOIN pg_namespace ns ON ns.oid = c.relnamespace
+    WHERE ns.nspname = current_schema() AND c.relname IN ${sql(RELATIONS)}
+  `;
+  if (found && found.n === RELATIONS.length) {
+    return;
+  }
   for (const statement of STATEMENTS) {
     await sql.unsafe(statement);
   }
