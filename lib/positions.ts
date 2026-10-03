@@ -1,6 +1,5 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query } from "@/lib/db";
 import {
   isGpsRecordedAt,
   isLatitude,
@@ -9,14 +8,37 @@ import {
   type PhonePosition,
 } from "@/lib/phone-position";
 
-const positionsPath = path.join(process.cwd(), "data", "positions.json");
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 
-let writeQueue: Promise<void> = Promise.resolve();
+type PositionRow = {
+  trip_id: string;
+  latitude: number;
+  longitude: number;
+  recorded_at: string;
+};
 
 export async function readPositions(): Promise<PhonePosition[]> {
   await connection();
-  return readPositionsFromDisk();
+  const rows = await query(
+    (sql) => sql<PositionRow[]>`
+      SELECT trip_id, latitude, longitude, recorded_at
+      FROM positions
+      ORDER BY recorded_at, trip_id
+    `,
+  );
+  return rows.flatMap((row) => {
+    const position = parsePosition({
+      tripId: row.trip_id,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      recordedAt: row.recorded_at,
+    });
+    return position ? [position] : [];
+  });
+}
+
+export function positionsFromJson(raw: string): PhonePosition[] {
+  return parsePositions(raw);
 }
 
 export async function savePhonePosition(input: {
@@ -35,19 +57,16 @@ export async function savePhonePosition(input: {
     recordedAt: input.recordedAt ?? new Date().toISOString(),
   };
 
-  await enqueue(async () => {
-    const positions = await readPositionsFromDisk();
-    const index = positions.findIndex((position) => position.tripId === record.tripId);
-    if (index === -1) {
-      positions.push(record);
-    } else {
-      positions[index] = record;
-    }
-    const body = `${JSON.stringify({ positions }, null, 2)}\n`;
-    const temporaryPath = `${positionsPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, positionsPath);
-  });
+  await query(
+    (sql) => sql`
+      INSERT INTO positions (trip_id, latitude, longitude, recorded_at)
+      VALUES (${record.tripId}, ${record.latitude}, ${record.longitude}, ${record.recordedAt})
+      ON CONFLICT (trip_id) DO UPDATE SET
+        latitude = EXCLUDED.latitude,
+        longitude = EXCLUDED.longitude,
+        recorded_at = EXCLUDED.recorded_at
+    `,
+  );
 
   return record;
 }
@@ -63,18 +82,6 @@ export function positionForTrip(
     }
   }
   return null;
-}
-
-async function readPositionsFromDisk(): Promise<PhonePosition[]> {
-  try {
-    const raw = await readFile(positionsPath, "utf8");
-    return parsePositions(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
 }
 
 function parsePositions(raw: string): PhonePosition[] {
@@ -110,19 +117,6 @@ function parsePosition(value: unknown): PhonePosition | null {
   };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

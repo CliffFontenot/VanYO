@@ -1,17 +1,25 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query, transaction, type Tx } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
 import { isRunCode, type RunCode, type RunState } from "@/lib/run";
 
-const runPath = path.join(process.cwd(), "data", "run-state.json");
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 
-let writeQueue: Promise<void> = Promise.resolve();
+type RunRow = {
+  trip_id: string;
+  trip_date: string;
+  code: string;
+  source: string;
+  updated_at: string;
+};
 
 export async function readRunStates(): Promise<RunState[]> {
   await connection();
-  return readRunsFromDisk();
+  return readRuns();
+}
+
+export function runStatesFromJson(raw: string): RunState[] {
+  return parseRuns(raw);
 }
 
 export async function saveRunState(input: {
@@ -26,27 +34,23 @@ export async function saveRunState(input: {
     source: "operator",
     updatedAt: new Date().toISOString(),
   };
-  let state = record;
-  let changed = false;
 
-  await enqueue(async () => {
-    const runs = await readRunsFromDisk();
+  return transaction(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${record.tripId}), hashtext(${`run:${record.date}`}))`;
+    const runs = await readRunsForTrip(tx, record.tripId, record.date);
     const current = latestRun(record.tripId, record.date, runs);
     if (current?.code === record.code) {
-      state = current;
-      changed = false;
-      return;
+      return { state: current, changed: false };
     }
-    runs.push(record);
-    state = record;
-    changed = true;
-    const body = `${JSON.stringify({ source: "operator", runs }, null, 2)}\n`;
-    const temporaryPath = `${runPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, runPath);
+    await tx`
+      INSERT INTO run_states (id, trip_id, trip_date, code, source, updated_at)
+      VALUES (
+        ${`run-${crypto.randomUUID()}`}, ${record.tripId}, ${record.date},
+        ${record.code}, ${record.source}, ${record.updatedAt}
+      )
+    `;
+    return { state: record, changed: true };
   });
-
-  return { state, changed };
 }
 
 export function runForTrip(
@@ -74,16 +78,41 @@ function latestRun(
   return latest;
 }
 
-async function readRunsFromDisk(): Promise<RunState[]> {
-  try {
-    const raw = await readFile(runPath, "utf8");
-    return parseRuns(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
+async function readRuns(): Promise<RunState[]> {
+  const rows = await query(
+    (sql) => sql<RunRow[]>`
+      SELECT trip_id, trip_date, code, source, updated_at
+      FROM run_states
+      ORDER BY seq ASC
+    `,
+  );
+  return rows.flatMap((row) => {
+    const run = parseRun(rowToValue(row));
+    return run ? [run] : [];
+  });
+}
+
+async function readRunsForTrip(tx: Tx, tripId: string, date: string): Promise<RunState[]> {
+  const rows = await tx<RunRow[]>`
+    SELECT trip_id, trip_date, code, source, updated_at
+    FROM run_states
+    WHERE trip_id = ${tripId} AND trip_date = ${date}
+    ORDER BY seq ASC
+  `;
+  return rows.flatMap((row) => {
+    const run = parseRun(rowToValue(row));
+    return run ? [run] : [];
+  });
+}
+
+function rowToValue(row: RunRow): unknown {
+  return {
+    tripId: row.trip_id,
+    date: row.trip_date,
+    code: row.code,
+    source: row.source,
+    updatedAt: row.updated_at,
+  };
 }
 
 function parseRuns(raw: string): RunState[] {
@@ -120,19 +149,6 @@ function parseRun(value: unknown): RunState | null {
   return { tripId, date, code, source: "operator", updatedAt };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

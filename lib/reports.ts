@@ -1,6 +1,5 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
 import {
   isDelayChoice,
@@ -8,13 +7,39 @@ import {
   type RiderReport,
 } from "@/lib/trip-status";
 
-const reportsPath = path.join(process.cwd(), "data", "reports.json");
-
-let writeQueue: Promise<void> = Promise.resolve();
+type ReportRow = {
+  id: string;
+  trip_id: string;
+  trip_date: string;
+  choice: string;
+  source: string;
+  reported_at: string;
+};
 
 export async function readRiderReports(): Promise<RiderReport[]> {
   await connection();
-  return readReportsFromDisk();
+  const rows = await query(
+    (sql) => sql<ReportRow[]>`
+      SELECT id, trip_id, trip_date, choice, source, reported_at
+      FROM delay_reports
+      ORDER BY seq ASC
+    `,
+  );
+  return rows.flatMap((row) => {
+    const report = parseReport({
+      id: row.id,
+      tripId: row.trip_id,
+      date: row.trip_date,
+      choice: row.choice,
+      source: row.source,
+      reportedAt: row.reported_at,
+    });
+    return report ? [report] : [];
+  });
+}
+
+export function delayReportsFromJson(raw: string): RiderReport[] {
+  return parseReports(raw);
 }
 
 export async function addRiderReport(input: {
@@ -31,28 +56,17 @@ export async function addRiderReport(input: {
     reportedAt: new Date().toISOString(),
   };
 
-  await enqueue(async () => {
-    const reports = await readReportsFromDisk();
-    reports.push(report);
-    const body = `${JSON.stringify({ source: "rider", reports }, null, 2)}\n`;
-    const temporaryPath = `${reportsPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, reportsPath);
-  });
+  await query(
+    (sql) => sql`
+      INSERT INTO delay_reports (id, trip_id, trip_date, choice, source, reported_at)
+      VALUES (
+        ${report.id}, ${report.tripId}, ${report.date}, ${report.choice},
+        ${report.source}, ${report.reportedAt}
+      )
+    `,
+  );
 
   return report;
-}
-
-async function readReportsFromDisk(): Promise<RiderReport[]> {
-  try {
-    const raw = await readFile(reportsPath, "utf8");
-    return parseReports(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
 }
 
 function parseReports(raw: string): RiderReport[] {
@@ -92,19 +106,6 @@ function parseReport(value: unknown): RiderReport | null {
   return { id, tripId, date, choice, source: "rider", reportedAt };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

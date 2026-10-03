@@ -1,15 +1,11 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
 import { boardingStops } from "@/lib/route-stops";
 import { isStopId, type StopId } from "@/lib/trips";
 
-const boardingsPath = path.join(process.cwd(), "data", "boardings.json");
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 const NAME_LIMIT = 60;
-
-let writeQueue: Promise<void> = Promise.resolve();
 
 export type Boarding = {
   id: string;
@@ -34,9 +30,37 @@ export type WaitingStop = {
   riders: WaitingRider[];
 };
 
+type BoardingRow = {
+  id: string;
+  trip_id: string;
+  trip_date: string;
+  name: string;
+  stop_id: string;
+  source: string;
+  reported_at: string;
+};
+
 export async function readBoardings(): Promise<Boarding[]> {
   await connection();
-  return readBoardingsFromDisk();
+  const rows = await query(
+    (sql) => sql<BoardingRow[]>`
+      SELECT id, trip_id, trip_date, name, stop_id, source, reported_at
+      FROM boardings
+      ORDER BY reported_at, id
+    `,
+  );
+  return rows.flatMap((row) => {
+    const boarding = parseBoarding(rowToValue(row));
+    return boarding ? [boarding] : [];
+  });
+}
+
+export function boardingsFromJson(raw: string): Boarding[] {
+  return parseBoardings(raw);
+}
+
+export function boardingNameKey(name: string): string {
+  return name.toLocaleLowerCase("ro-RO");
 }
 
 export async function saveBoarding(input: {
@@ -50,38 +74,21 @@ export async function saveBoarding(input: {
     throw new Error("Boarding is invalid.");
   }
 
-  let saved: Boarding | undefined;
-  await enqueue(async () => {
-    const boardings = await readBoardingsFromDisk();
-    const key = nameKey(name);
-    const index = boardings.findIndex(
-      (boarding) =>
-        boarding.tripId === input.tripId &&
-        boarding.date === input.date &&
-        nameKey(boarding.name) === key,
-    );
-    if (index >= 0) {
-      const current = boardings[index];
-      saved = { ...current, name, stopId: input.stopId };
-      boardings[index] = saved;
-    } else {
-      saved = {
-        id: `board-${crypto.randomUUID()}`,
-        tripId: input.tripId,
-        date: input.date,
-        name,
-        stopId: input.stopId,
-        source: "rider",
-        reportedAt: new Date().toISOString(),
-      };
-      boardings.push(saved);
-    }
-    const body = `${JSON.stringify({ source: "rider", boardings }, null, 2)}\n`;
-    const temporaryPath = `${boardingsPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, boardingsPath);
-  });
-
+  const key = boardingNameKey(name);
+  const rows = await query(
+    (sql) => sql<BoardingRow[]>`
+      INSERT INTO boardings (
+        id, trip_id, trip_date, name, name_key, stop_id, source, reported_at
+      ) VALUES (
+        ${`board-${crypto.randomUUID()}`}, ${input.tripId}, ${input.date}, ${name},
+        ${key}, ${input.stopId}, ${"rider"}, ${new Date().toISOString()}
+      )
+      ON CONFLICT (trip_id, trip_date, name_key)
+      DO UPDATE SET name = EXCLUDED.name, stop_id = EXCLUDED.stop_id
+      RETURNING id, trip_id, trip_date, name, stop_id, source, reported_at
+    `,
+  );
+  const saved = rows[0] ? parseBoarding(rowToValue(rows[0])) : null;
   if (!saved) {
     throw new Error("Boarding was not saved.");
   }
@@ -119,10 +126,10 @@ export function boardingForName(
   if (!cleaned) {
     return undefined;
   }
-  const key = nameKey(cleaned);
+  const key = boardingNameKey(cleaned);
   return boardings.find(
     (boarding) =>
-      boarding.tripId === tripId && boarding.date === date && nameKey(boarding.name) === key,
+      boarding.tripId === tripId && boarding.date === date && boardingNameKey(boarding.name) === key,
   );
 }
 
@@ -134,20 +141,16 @@ function cleanName(value: string): string | null {
   return name;
 }
 
-function nameKey(name: string): string {
-  return name.toLocaleLowerCase("ro-RO");
-}
-
-async function readBoardingsFromDisk(): Promise<Boarding[]> {
-  try {
-    const raw = await readFile(boardingsPath, "utf8");
-    return parseBoardings(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
+function rowToValue(row: BoardingRow): unknown {
+  return {
+    id: row.id,
+    tripId: row.trip_id,
+    date: row.trip_date,
+    name: row.name,
+    stopId: row.stop_id,
+    source: row.source,
+    reportedAt: row.reported_at,
+  };
 }
 
 function parseBoardings(raw: string): Boarding[] {
@@ -190,19 +193,6 @@ function parseBoarding(value: unknown): Boarding | null {
   return { id, tripId, date, name, stopId, source: "rider", reportedAt };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

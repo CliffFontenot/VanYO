@@ -1,5 +1,5 @@
 import { isIsoDate } from "@/lib/format";
-import { resolveStopId, type StopId } from "@/lib/catalog";
+import { resolveStopId, type StopId } from "@/lib/catalog-shared";
 
 export type SearchErrorCode =
   | "missing"

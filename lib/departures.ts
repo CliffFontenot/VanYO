@@ -1,5 +1,3 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
 import {
   OPERATOR_LABEL,
@@ -12,18 +10,17 @@ import {
   type StopId,
   type Trip,
 } from "@/lib/catalog";
+import { query } from "@/lib/db";
 import { isIsoDate, minutesBetween, todayInBucharest } from "@/lib/format";
 import { readLocationMap } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
 import { readPayments } from "@/lib/payments";
 import { seatsAfterPayments } from "@/lib/test-payment";
 
-const catalogPath = path.join(process.cwd(), "data", "catalog.json");
-
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ID_PATTERN = /^operator-[a-z0-9-]+$/;
 
-type OperatorTripRecord = {
+export type OperatorTripRecord = {
   id: string;
   label: typeof OPERATOR_LABEL;
   date: string;
@@ -49,16 +46,28 @@ export type NewOperatorTrip = {
   locationUrl?: string | null;
 };
 
-let writeQueue: Promise<void> = Promise.resolve();
+type OperatorRow = {
+  id: string;
+  service_date: string | null;
+  from_stop_id: string;
+  to_stop_id: string;
+  departs_at: string;
+  arrives_at: string;
+  price_ron: number;
+  operator_name: string | null;
+  seats_left: number;
+  location_url: string | null;
+};
 
-// Read from disk on each request so a saved departure shows up without a restart.
+// Read from Postgres on each request so a saved departure shows up without a restart.
 export async function listCatalogTrips(today = todayInBucharest()): Promise<Trip[]> {
   await connection();
-  const [operatorTrips, locations] = await Promise.all([
-    readOperatorTripsFromDisk(),
+  const [sampleTrips, operatorTrips, locations] = await Promise.all([
+    listSampleTrips(today),
+    readOperatorTrips(),
     readLocationMap(),
   ]);
-  const trips = [...listSampleTrips(today), ...operatorTrips.map(toTrip)]
+  const trips = [...sampleTrips, ...operatorTrips.map(toTrip)]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
   return applyPaidSeats(trips);
@@ -71,20 +80,22 @@ export async function searchDepartures(
   today = todayInBucharest(),
 ): Promise<Trip[]> {
   await connection();
-  const [operatorTrips, locations] = await Promise.all([
-    readOperatorTripsFromDisk(),
+  const [sampleTrips, operatorTrips, locations] = await Promise.all([
+    searchTrips(from, to, date, today),
+    readOperatorTrips(),
     readLocationMap(),
   ]);
   const added = operatorTrips
     .filter((trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date)
     .map(toTrip);
-  const trips = [...searchTrips(from, to, date, today), ...added]
+  const trips = [...sampleTrips, ...added]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
   return applyPaidSeats(trips);
 }
 
 export async function getDeparture(id: string, today = todayInBucharest()): Promise<Trip | undefined> {
+  await connection();
   const trip = await readRawDeparture(id, today);
   if (!trip) {
     return undefined;
@@ -95,18 +106,18 @@ export async function getDeparture(id: string, today = todayInBucharest()): Prom
 
 /** Catalog seats, before TEST payments. */
 export async function tripSeatCapacity(id: string, today = todayInBucharest()): Promise<number | null> {
+  await connection();
   const trip = await readRawDeparture(id, today);
   return trip ? trip.seatsLeft : null;
 }
 
 async function readRawDeparture(id: string, today: string): Promise<Trip | undefined> {
-  const sample = getTrip(id, today);
+  const sample = await getTrip(id, today);
   if (sample) {
     const locations = await readLocationMap();
     return applySampleLocation(sample, locations);
   }
-  await connection();
-  const operatorTrips = await readOperatorTripsFromDisk();
+  const operatorTrips = await readOperatorTrips();
   const record = operatorTrips.find((trip) => trip.id === id);
   return record ? toTrip(record) : undefined;
 }
@@ -137,32 +148,51 @@ export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {
     locationUrl: input.locationUrl ?? null,
   };
 
-  await enqueue(async () => {
-    const catalog = await readCatalogObject();
-    const trips = parseOperatorTrips(catalog.operatorTrips);
-    trips.push(record);
-    catalog.operatorTrips = trips.map(serializeOperatorTrip);
-    await writeCatalog(catalog);
-  });
+  await query(
+    (sql) => sql`
+      INSERT INTO trips (
+        id, label, day_offset, service_date, from_stop_id, to_stop_id,
+        departs_at, arrives_at, price_ron, operator_id, operator_name,
+        seats_left, location_url
+      ) VALUES (
+        ${record.id}, ${OPERATOR_LABEL}, ${null}, ${record.date},
+        ${record.fromStopId}, ${record.toStopId}, ${record.departsAt}, ${record.arrivesAt},
+        ${record.priceRon}, ${null}, ${record.operatorName}, ${record.seatsLeft},
+        ${record.locationUrl}
+      )
+    `,
+  );
 
   return toTrip(record);
 }
 
 export async function saveOperatorTripLocation(tripId: string, locationUrl: string | null): Promise<boolean> {
-  let updated = false;
-  await enqueue(async () => {
-    const catalog = await readCatalogObject();
-    const trips = parseOperatorTrips(catalog.operatorTrips);
-    const index = trips.findIndex((trip) => trip.id === tripId);
-    if (index === -1) {
-      return;
+  const rows = await query(
+    (sql) => sql<{ id: string }[]>`
+      UPDATE trips
+      SET location_url = ${locationUrl}
+      WHERE id = ${tripId} AND label = ${OPERATOR_LABEL}
+      RETURNING id
+    `,
+  );
+  return rows.length > 0;
+}
+
+export function parseOperatorTrips(value: unknown): OperatorTripRecord[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const trips: OperatorTripRecord[] = [];
+  for (const item of value) {
+    const record = parseOperatorTrip(item);
+    if (!record || seen.has(record.id)) {
+      continue;
     }
-    trips[index] = { ...trips[index], locationUrl };
-    catalog.operatorTrips = trips.map(serializeOperatorTrip);
-    await writeCatalog(catalog);
-    updated = true;
-  });
-  return updated;
+    seen.add(record.id);
+    trips.push(record);
+  }
+  return trips;
 }
 
 function compareTrips(left: Trip, right: Trip): number {
@@ -203,13 +233,6 @@ function applySampleLocation(trip: Trip, locations: ReadonlyMap<string, string>)
   return { ...trip, locationUrl: locations.get(trip.id) ?? null };
 }
 
-function serializeOperatorTrip(record: OperatorTripRecord): OperatorTripRecord {
-  if (!record.locationUrl) {
-    return { ...record, locationUrl: null };
-  }
-  return record;
-}
-
 function requiredStop(id: StopId) {
   const stop = STOPS.find((item) => item.id === id);
   if (!stop) {
@@ -218,35 +241,33 @@ function requiredStop(id: StopId) {
   return stop;
 }
 
-async function readOperatorTripsFromDisk(): Promise<OperatorTripRecord[]> {
-  const catalog = await readCatalogObject();
-  return parseOperatorTrips(catalog.operatorTrips);
-}
-
-async function readCatalogObject(): Promise<Record<string, unknown>> {
-  const raw = await readFile(catalogPath, "utf8");
-  const parsed: unknown = JSON.parse(raw);
-  if (!isRecord(parsed)) {
-    throw new Error("Catalog must be a JSON object.");
-  }
-  return parsed;
-}
-
-async function writeCatalog(catalog: Record<string, unknown>): Promise<void> {
-  const body = `${JSON.stringify(catalog, null, 2)}\n`;
-  const temporaryPath = `${catalogPath}.tmp`;
-  await writeFile(temporaryPath, body, "utf8");
-  await rename(temporaryPath, catalogPath);
-}
-
-function parseOperatorTrips(value: unknown): OperatorTripRecord[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const seen = new Set<string>();
+async function readOperatorTrips(): Promise<OperatorTripRecord[]> {
+  const rows = await query(
+    (sql) => sql<OperatorRow[]>`
+      SELECT
+        id, service_date, from_stop_id, to_stop_id, departs_at, arrives_at,
+        price_ron, operator_name, seats_left, location_url
+      FROM trips
+      WHERE label = ${OPERATOR_LABEL}
+      ORDER BY id
+    `,
+  );
   const trips: OperatorTripRecord[] = [];
-  for (const item of value) {
-    const record = parseOperatorTrip(item);
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const record = parseOperatorTrip({
+      id: row.id,
+      label: OPERATOR_LABEL,
+      date: row.service_date,
+      fromStopId: row.from_stop_id,
+      toStopId: row.to_stop_id,
+      departsAt: row.departs_at,
+      arrivesAt: row.arrives_at,
+      priceRon: row.price_ron,
+      operatorName: row.operator_name,
+      seatsLeft: row.seats_left,
+      locationUrl: row.location_url,
+    });
     if (!record || seen.has(record.id)) {
       continue;
     }
@@ -332,15 +353,6 @@ function storedLocationUrl(value: unknown): string | null {
   }
   const parsed = parseLiveLocationUrl(value);
   return parsed === "invalid" ? null : parsed;
-}
-
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

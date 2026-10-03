@@ -1,42 +1,43 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query } from "@/lib/db";
 import { parseLiveLocationUrl } from "@/lib/map-link";
 
-const locationsPath = path.join(process.cwd(), "data", "locations.json");
-
-let writeQueue: Promise<void> = Promise.resolve();
+type LocationRow = {
+  trip_id: string;
+  url: string;
+};
 
 export async function readLocationMap(): Promise<Map<string, string>> {
   await connection();
-  return readLocationMapFromDisk();
+  const rows = await query(
+    (sql) => sql<LocationRow[]>`SELECT trip_id, url FROM locations`,
+  );
+  const locations = new Map<string, string>();
+  for (const row of rows) {
+    const location = parseLocation({ tripId: row.trip_id, url: row.url });
+    if (location) {
+      locations.set(location.tripId, location.url);
+    }
+  }
+  return locations;
+}
+
+export function locationsFromJson(raw: string): { tripId: string; url: string }[] {
+  return [...parseLocations(raw).entries()].map(([tripId, url]) => ({ tripId, url }));
 }
 
 export async function saveSampleTripLocation(tripId: string, url: string | null): Promise<void> {
-  await enqueue(async () => {
-    const locations = await readLocationMapFromDisk();
-    if (url) {
-      locations.set(tripId, url);
-    } else {
-      locations.delete(tripId);
-    }
-    const body = `${JSON.stringify({ locations: [...locations].map(([id, locationUrl]) => ({ tripId: id, url: locationUrl })) }, null, 2)}\n`;
-    const temporaryPath = `${locationsPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, locationsPath);
-  });
-}
-
-async function readLocationMapFromDisk(): Promise<Map<string, string>> {
-  try {
-    const raw = await readFile(locationsPath, "utf8");
-    return parseLocations(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return new Map();
-    }
-    throw error;
+  if (url) {
+    await query(
+      (sql) => sql`
+        INSERT INTO locations (trip_id, url)
+        VALUES (${tripId}, ${url})
+        ON CONFLICT (trip_id) DO UPDATE SET url = EXCLUDED.url
+      `,
+    );
+    return;
   }
+  await query((sql) => sql`DELETE FROM locations WHERE trip_id = ${tripId}`);
 }
 
 function parseLocations(raw: string): Map<string, string> {
@@ -72,19 +73,6 @@ function parseLocation(value: unknown): { tripId: string; url: string } | null {
   return { tripId, url: parsed };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

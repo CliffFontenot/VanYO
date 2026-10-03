@@ -1,6 +1,5 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query, transaction } from "@/lib/db";
 import {
   cleanOcasieName,
   cleanOcasieNote,
@@ -16,10 +15,7 @@ import {
   type OcasiePinSource,
 } from "@/lib/ocazie";
 
-const ocasiiPath = path.join(process.cwd(), "data", "ocasii.json");
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
-
-let writeQueue: Promise<void> = Promise.resolve();
 
 export type NewOcasie = {
   name: string;
@@ -30,9 +26,35 @@ export type NewOcasie = {
   pinSource: OcasiePinSource;
 };
 
+type OcasieRow = {
+  id: string;
+  name: string;
+  headcount: number;
+  note: string;
+  latitude: number;
+  longitude: number;
+  pin_source: string;
+  status: string;
+  accepted_trip_id: string | null;
+  ignored_trip_ids: unknown;
+  created_at: string;
+};
+
 export async function readOcasii(): Promise<Ocasie[]> {
   await connection();
-  return readOcasiiFromDisk();
+  const rows = await query(
+    (sql) => sql<OcasieRow[]>`
+      SELECT
+        id, name, headcount, note, latitude, longitude, pin_source, status,
+        accepted_trip_id, ignored_trip_ids, created_at
+      FROM ocasii
+      ORDER BY created_at, id
+    `,
+  );
+  return rows.flatMap((row) => {
+    const request = parseOcasie(rowToValue(row));
+    return request ? [request] : [];
+  });
 }
 
 export async function readOcasie(id: string): Promise<Ocasie | null> {
@@ -40,8 +62,21 @@ export async function readOcasie(id: string): Promise<Ocasie | null> {
   if (!isOcasieId(id)) {
     return null;
   }
-  const requests = await readOcasiiFromDisk();
-  return requests.find((request) => request.id === id) ?? null;
+  const rows = await query(
+    (sql) => sql<OcasieRow[]>`
+      SELECT
+        id, name, headcount, note, latitude, longitude, pin_source, status,
+        accepted_trip_id, ignored_trip_ids, created_at
+      FROM ocasii
+      WHERE id = ${id}
+    `,
+  );
+  const row = rows[0];
+  return row ? parseOcasie(rowToValue(row)) : null;
+}
+
+export function ocasiiFromJson(raw: string): Ocasie[] {
+  return parseOcasii(raw);
 }
 
 export async function saveOcasie(input: NewOcasie): Promise<Ocasie> {
@@ -73,11 +108,18 @@ export async function saveOcasie(input: NewOcasie): Promise<Ocasie> {
     createdAt: new Date().toISOString(),
   };
 
-  await enqueue(async () => {
-    const requests = await readOcasiiFromDisk();
-    requests.push(saved);
-    await writeOcasii(requests);
-  });
+  await query(
+    (sql) => sql`
+      INSERT INTO ocasii (
+        id, name, headcount, note, latitude, longitude, pin_source, status,
+        accepted_trip_id, ignored_trip_ids, created_at
+      ) VALUES (
+        ${saved.id}, ${saved.name}, ${saved.headcount}, ${saved.note},
+        ${saved.latitude}, ${saved.longitude}, ${saved.pinSource}, ${saved.status},
+        ${saved.acceptedTripId}, ${sql.json(saved.ignoredTripIds)}, ${saved.createdAt}
+      )
+    `,
+  );
 
   return saved;
 }
@@ -90,32 +132,32 @@ export async function acceptOcasie(
     return "missing";
   }
 
-  let result: "ok" | "missing" | "closed" | "far" = "missing";
-  await enqueue(async () => {
-    const requests = await readOcasiiFromDisk();
-    const index = requests.findIndex((request) => request.id === id);
-    const current = index >= 0 ? requests[index] : undefined;
+  return transaction(async (tx) => {
+    const rows = await tx<OcasieRow[]>`
+      SELECT
+        id, name, headcount, note, latitude, longitude, pin_source, status,
+        accepted_trip_id, ignored_trip_ids, created_at
+      FROM ocasii
+      WHERE id = ${id}
+      FOR UPDATE
+    `;
+    const current = rows[0] ? parseOcasie(rowToValue(rows[0])) : null;
     if (!current) {
-      result = "missing";
-      return;
+      return "missing";
     }
     if (current.status !== "open") {
-      result = "closed";
-      return;
+      return "closed";
     }
     if (!isNearCorridor(current.latitude, current.longitude)) {
-      result = "far";
-      return;
+      return "far";
     }
-    requests[index] = {
-      ...current,
-      status: "accepted",
-      acceptedTripId: tripId,
-    };
-    await writeOcasii(requests);
-    result = "ok";
+    await tx`
+      UPDATE ocasii
+      SET status = ${"accepted"}, accepted_trip_id = ${tripId}
+      WHERE id = ${id}
+    `;
+    return "ok";
   });
-  return result;
 }
 
 export async function ignoreOcasie(
@@ -126,48 +168,47 @@ export async function ignoreOcasie(
     return "missing";
   }
 
-  let result: "ok" | "missing" | "closed" = "missing";
-  await enqueue(async () => {
-    const requests = await readOcasiiFromDisk();
-    const index = requests.findIndex((request) => request.id === id);
-    const current = index >= 0 ? requests[index] : undefined;
+  return transaction(async (tx) => {
+    const rows = await tx<OcasieRow[]>`
+      SELECT
+        id, name, headcount, note, latitude, longitude, pin_source, status,
+        accepted_trip_id, ignored_trip_ids, created_at
+      FROM ocasii
+      WHERE id = ${id}
+      FOR UPDATE
+    `;
+    const current = rows[0] ? parseOcasie(rowToValue(rows[0])) : null;
     if (!current) {
-      result = "missing";
-      return;
+      return "missing";
     }
     if (current.status !== "open") {
-      result = "closed";
-      return;
+      return "closed";
     }
     if (!current.ignoredTripIds.includes(tripId)) {
-      requests[index] = {
-        ...current,
-        ignoredTripIds: [...current.ignoredTripIds, tripId],
-      };
-      await writeOcasii(requests);
+      await tx`
+        UPDATE ocasii
+        SET ignored_trip_ids = ${tx.json([...current.ignoredTripIds, tripId])}
+        WHERE id = ${id}
+      `;
     }
-    result = "ok";
+    return "ok";
   });
-  return result;
 }
 
-async function readOcasiiFromDisk(): Promise<Ocasie[]> {
-  try {
-    const raw = await readFile(ocasiiPath, "utf8");
-    return parseOcasii(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-async function writeOcasii(requests: Ocasie[]): Promise<void> {
-  const body = `${JSON.stringify({ requests }, null, 2)}\n`;
-  const temporaryPath = `${ocasiiPath}.tmp`;
-  await writeFile(temporaryPath, body, "utf8");
-  await rename(temporaryPath, ocasiiPath);
+function rowToValue(row: OcasieRow): unknown {
+  return {
+    id: row.id,
+    name: row.name,
+    headcount: row.headcount,
+    note: row.note,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    pinSource: row.pin_source,
+    status: row.status,
+    acceptedTripId: row.accepted_trip_id,
+    ignoredTripIds: row.ignored_trip_ids,
+    createdAt: row.created_at,
+  };
 }
 
 function parseOcasii(raw: string): Ocasie[] {
@@ -276,19 +317,6 @@ function parseTripIds(value: unknown): string[] | null {
   return ids;
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }

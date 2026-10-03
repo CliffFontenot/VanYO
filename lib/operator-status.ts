@@ -1,6 +1,5 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { connection } from "next/server";
+import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
 import {
   isOperatorStatusCode,
@@ -8,13 +7,37 @@ import {
   type OperatorStatusRecord,
 } from "@/lib/trip-status";
 
-const statusPath = path.join(process.cwd(), "data", "operator-status.json");
-
-let writeQueue: Promise<void> = Promise.resolve();
+type StatusRow = {
+  trip_id: string;
+  trip_date: string;
+  code: string;
+  source: string;
+  updated_at: string;
+};
 
 export async function readOperatorStatuses(): Promise<OperatorStatusRecord[]> {
   await connection();
-  return readStatusesFromDisk();
+  const rows = await query(
+    (sql) => sql<StatusRow[]>`
+      SELECT trip_id, trip_date, code, source, updated_at
+      FROM operator_statuses
+      ORDER BY seq ASC
+    `,
+  );
+  return rows.flatMap((row) => {
+    const status = parseStatus({
+      tripId: row.trip_id,
+      date: row.trip_date,
+      code: row.code,
+      source: row.source,
+      updatedAt: row.updated_at,
+    });
+    return status ? [status] : [];
+  });
+}
+
+export function operatorStatusesFromJson(raw: string): OperatorStatusRecord[] {
+  return parseStatuses(raw);
 }
 
 export async function saveOperatorStatus(input: {
@@ -30,28 +53,17 @@ export async function saveOperatorStatus(input: {
     updatedAt: new Date().toISOString(),
   };
 
-  await enqueue(async () => {
-    const statuses = await readStatusesFromDisk();
-    statuses.push(record);
-    const body = `${JSON.stringify({ source: "operator", statuses }, null, 2)}\n`;
-    const temporaryPath = `${statusPath}.tmp`;
-    await writeFile(temporaryPath, body, "utf8");
-    await rename(temporaryPath, statusPath);
-  });
+  await query(
+    (sql) => sql`
+      INSERT INTO operator_statuses (id, trip_id, trip_date, code, source, updated_at)
+      VALUES (
+        ${`status-${crypto.randomUUID()}`}, ${record.tripId}, ${record.date},
+        ${record.code}, ${record.source}, ${record.updatedAt}
+      )
+    `,
+  );
 
   return record;
-}
-
-async function readStatusesFromDisk(): Promise<OperatorStatusRecord[]> {
-  try {
-    const raw = await readFile(statusPath, "utf8");
-    return parseStatuses(raw);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) {
-      return [];
-    }
-    throw error;
-  }
 }
 
 function parseStatuses(raw: string): OperatorStatusRecord[] {
@@ -88,19 +100,6 @@ function parseStatus(value: unknown): OperatorStatusRecord | null {
   return { tripId, date, code, source: "operator", updatedAt };
 }
 
-function enqueue(task: () => Promise<void>): Promise<void> {
-  const run = writeQueue.then(task, task);
-  writeQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isErrno(error: unknown, code: string): boolean {
-  return isRecord(error) && error.code === code;
 }
