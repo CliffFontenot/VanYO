@@ -9,6 +9,8 @@ import { openStripeCheckout } from "@/lib/stripe-checkout";
 import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import type { PhoneFix } from "@/lib/phone-position";
 import { positionForTrip, readPositions } from "@/lib/positions";
+import type { RunCode } from "@/lib/run";
+import { readRunStates, runForTrip } from "@/lib/run-state";
 import { addRiderReport } from "@/lib/reports";
 import { boardingStops } from "@/lib/route-stops";
 import { isDelayChoice } from "@/lib/trip-status";
@@ -190,19 +192,24 @@ function unpaid(input: { error: string }): JoinFormState {
   return { error: input.error, saved: false, paid: false, amountRon: null, paidAt: null };
 }
 
-export async function readPhonePosition(tripId: string): Promise<PhoneFix | null> {
+export async function readPhonePosition(tripId: string): Promise<{
+  fix: PhoneFix | null;
+  runCode: RunCode | null;
+}> {
   const trip = await getDeparture(tripId);
   if (!trip) {
-    return null;
+    return { fix: null, runCode: null };
   }
-  const positions = await readPositions();
+  const [positions, runs] = await Promise.all([readPositions(), readRunStates()]);
   const position = positionForTrip(trip.id, positions);
-  if (!position) {
-    return null;
-  }
   return {
-    latitude: position.latitude,
-    longitude: position.longitude,
-    recordedAt: position.recordedAt,
+    fix: position
+      ? {
+          latitude: position.latitude,
+          longitude: position.longitude,
+          recordedAt: position.recordedAt,
+        }
+      : null,
+    runCode: runForTrip(trip.id, trip.date, runs),
   };
 }

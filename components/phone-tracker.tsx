@@ -34,6 +34,10 @@ type SentFix = { latitude: number; longitude: number; sentAt: number };
 
 export type PhonePoint = { latitude: number; longitude: number };
 
+export type TrackingDecision =
+  | { ok: true; fix: { latitude: number; longitude: number; recordedAt: string } | null }
+  | { ok: false; reason: "denied" | "unavailable" };
+
 export type PhoneTracking = {
   active: boolean;
   permission: PhonePermission;
@@ -47,6 +51,9 @@ export type PhoneTracking = {
   /** Straight-line distance from the first sent fix to the latest one. */
   movedMeters: number;
   beginTracking: () => void;
+  /** User-gesture start. Resolves denied without marking the trip online. */
+  requestTracking: () => Promise<TrackingDecision>;
+  stopTracking: () => void;
 };
 
 type SessionStats = { first: PhonePoint | null; last: PhonePoint | null; count: number };
@@ -73,6 +80,19 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
   const latestRef = useRef<Fix | null>(null);
   const sentRef = useRef<SentFix | null>(null);
   const sendingRef = useRef(false);
+  const decisionRef = useRef<((result: TrackingDecision) => void) | null>(null);
+  const decisionTimerRef = useRef<number | null>(null);
+  const pendingRequestRef = useRef<Promise<TrackingDecision> | null>(null);
+
+  const settleDecision = useCallback((result: TrackingDecision) => {
+    if (decisionTimerRef.current !== null) {
+      window.clearTimeout(decisionTimerRef.current);
+      decisionTimerRef.current = null;
+    }
+    const decide = decisionRef.current;
+    decisionRef.current = null;
+    decide?.(result);
+  }, []);
 
   useEffect(() => {
     activeRef.current = active;
@@ -93,8 +113,9 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
       stoppedRef.current = true;
       holdRef.current = false;
       stopWatch();
+      settleDecision({ ok: false, reason: "unavailable" });
     };
-  }, [stopWatch]);
+  }, [settleDecision, stopWatch]);
 
   const persist = useCallback(async (fix: Fix) => {
     if (sendingRef.current) {
@@ -166,6 +187,42 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
     [persist],
   );
 
+  const resolvePendingWatchError = useCallback(() => {
+    void (async () => {
+      if (!decisionRef.current) {
+        return;
+      }
+      let state: PermissionState | "unknown" = "unknown";
+      try {
+        if (navigator.permissions?.query) {
+          const status = await navigator.permissions.query({ name: "geolocation" });
+          state = status.state;
+        }
+      } catch {
+        state = "unknown";
+      }
+      if (!decisionRef.current || stoppedRef.current) {
+        return;
+      }
+      if (state === "denied") {
+        deniedRef.current = true;
+        holdRef.current = false;
+        setPermission("denied");
+        stopWatch();
+        settleDecision({ ok: false, reason: "denied" });
+        return;
+      }
+      if (state === "prompt") {
+        holdRef.current = false;
+        stopWatch();
+        setPermission("unavailable");
+        settleDecision({ ok: false, reason: "unavailable" });
+        return;
+      }
+      settleDecision({ ok: true, fix: null });
+    })();
+  }, [settleDecision, stopWatch]);
+
   const startWatch = useCallback(() => {
     if (stoppedRef.current || deniedRef.current || watchIdRef.current !== null) {
       return;
@@ -191,6 +248,14 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
         };
         setLocalFix({ latitude: position.coords.latitude, longitude: position.coords.longitude });
         sendLatest("fix");
+        settleDecision({
+          ok: true,
+          fix: {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            recordedAt: new Date().toISOString(),
+          },
+        });
       },
       (error) => {
         if (stoppedRef.current) {
@@ -198,18 +263,24 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
         }
         if (error.code === error.PERMISSION_DENIED) {
           deniedRef.current = true;
+          holdRef.current = false;
           setPermission("denied");
           stopWatch();
+          settleDecision({ ok: false, reason: "denied" });
           return;
         }
-        // Timeouts and lost signal are temporary; the watch keeps running.
-        if (!latestRef.current) {
-          setPermission("unavailable");
+        // Timeouts and lost signal are temporary once a trip is already online.
+        if (!decisionRef.current) {
+          if (!latestRef.current) {
+            setPermission("unavailable");
+          }
+          return;
         }
+        resolvePendingWatchError();
       },
       GEO_OPTIONS,
     );
-  }, [sendLatest, stopWatch]);
+  }, [resolvePendingWatchError, sendLatest, settleDecision, stopWatch]);
 
   const beginTracking = useCallback(() => {
     holdRef.current = true;
@@ -217,6 +288,77 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
     setSaveError(null);
     startWatch();
   }, [startWatch]);
+
+  const stopTracking = useCallback(() => {
+    holdRef.current = false;
+    if (decisionTimerRef.current !== null) {
+      window.clearTimeout(decisionTimerRef.current);
+      decisionTimerRef.current = null;
+    }
+    const pending = decisionRef.current;
+    decisionRef.current = null;
+    pending?.({ ok: false, reason: "unavailable" });
+    stopWatch();
+  }, [stopWatch]);
+
+  const requestTracking = useCallback((): Promise<TrackingDecision> => {
+    if (pendingRequestRef.current) {
+      return pendingRequestRef.current;
+    }
+    const promise = new Promise<TrackingDecision>((resolve) => {
+      holdRef.current = true;
+      deniedRef.current = false;
+      setSaveError(null);
+
+      if (typeof window === "undefined") {
+        holdRef.current = false;
+        resolve({ ok: false, reason: "unavailable" });
+        return;
+      }
+      if (window.isSecureContext === false) {
+        holdRef.current = false;
+        setSaveError(HTTPS_ERROR);
+        resolve({ ok: false, reason: "unavailable" });
+        return;
+      }
+      if (!navigator.geolocation) {
+        holdRef.current = false;
+        setPermission("unavailable");
+        resolve({ ok: false, reason: "unavailable" });
+        return;
+      }
+
+      const existing = latestRef.current;
+      if (existing) {
+        startWatch();
+        resolve({
+          ok: true,
+          fix: {
+            latitude: existing.latitude,
+            longitude: existing.longitude,
+            recordedAt: new Date(existing.takenAt).toISOString(),
+          },
+        });
+        return;
+      }
+
+      decisionRef.current = resolve;
+      decisionTimerRef.current = window.setTimeout(() => {
+        if (!decisionRef.current) {
+          return;
+        }
+        holdRef.current = false;
+        stopWatch();
+        setPermission((current) => (current === "granted" ? current : "unavailable"));
+        settleDecision({ ok: false, reason: "unavailable" });
+      }, 45_000);
+      startWatch();
+    }).finally(() => {
+      pendingRequestRef.current = null;
+    });
+    pendingRequestRef.current = promise;
+    return promise;
+  }, [settleDecision, startWatch, stopWatch]);
 
   useEffect(() => {
     if (!active) {
@@ -274,6 +416,8 @@ export function usePhoneTracking(tripId: string, active: boolean): PhoneTracking
     sentCount: active ? session.count : 0,
     movedMeters: active ? movedMeters : 0,
     beginTracking,
+    requestTracking,
+    stopTracking,
   };
 }
 
@@ -294,9 +438,6 @@ function StartGpsButton({ tracking }: { tracking: PhoneTracking }) {
 }
 
 export function PhoneTrackingNote({ tracking }: { tracking: PhoneTracking }) {
-  if (!tracking.active) {
-    return null;
-  }
   if (tracking.permission === "denied") {
     return (
       <div role="alert" className={noteClassName}>
@@ -316,6 +457,16 @@ export function PhoneTrackingNote({ tracking }: { tracking: PhoneTracking }) {
         <StartGpsButton tracking={tracking} />
       </div>
     );
+  }
+  if (!tracking.active) {
+    if (tracking.saveError) {
+      return (
+        <p role="alert" className="mt-4 text-sm font-medium text-danger">
+          {tracking.saveError}
+        </p>
+      );
+    }
+    return null;
   }
   if (tracking.saveError) {
     return (

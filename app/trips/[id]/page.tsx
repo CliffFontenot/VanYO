@@ -118,6 +118,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         tripId={trip.id}
         locationUrl={trip.locationUrl}
         position={positionForTrip(trip.id, positions)}
+        runCode={runCode}
         now={currentInstant()}
       />
       <WaitingCounts stops={waiting} />

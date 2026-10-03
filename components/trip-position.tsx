@@ -11,19 +11,23 @@ import {
   updatedAgoLabel,
   type PhoneFix,
 } from "@/lib/phone-position";
+import type { RunCode } from "@/lib/run";
 
 export function TripPosition({
   tripId,
   locationUrl,
   position,
+  runCode,
   now,
 }: {
   tripId: string;
   locationUrl: string | null;
   position: PhoneFix | null;
+  runCode: RunCode | null;
   now: number;
 }) {
   const [fix, setFix] = useState(position);
+  const [run, setRun] = useState(runCode);
   const [clock, setClock] = useState(now);
 
   useEffect(() => {
@@ -34,7 +38,8 @@ export function TripPosition({
           if (stopped) {
             return;
           }
-          setFix(next);
+          setFix(next.fix);
+          setRun(next.runCode);
           setClock(Date.now());
         })
         .catch(() => undefined);
@@ -61,9 +66,41 @@ export function TripPosition({
     };
   }, [tripId]);
 
+  if (run === "finished") {
+    return (
+      <>
+        <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
+          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          <p className="mt-3 text-lg font-semibold">Cursa s-a încheiat</p>
+          {fix ? (
+            <>
+              <p className="mt-1 text-sm text-muted">
+                Ultima poziție primită. {updatedAgoLabel(fix.recordedAt, clock)} (
+                {formatClockRo(fix.recordedAt)})
+              </p>
+              <FixMap fix={fix} fresh={false} />
+            </>
+          ) : null}
+        </section>
+        {!fix && locationUrl ? <LiveLocation url={locationUrl} /> : null}
+      </>
+    );
+  }
+
+  if (!fix && run === "in-progress") {
+    return (
+      <>
+        <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
+          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
+        </section>
+        {locationUrl ? <LiveLocation url={locationUrl} /> : null}
+      </>
+    );
+  }
+
   if (fix) {
     const fresh = isFreshPosition(fix.recordedAt, clock);
-    const mapUrl = openStreetMapEmbedUrl(fix.latitude, fix.longitude);
     return (
       <>
         <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
@@ -77,20 +114,7 @@ export function TripPosition({
             {fresh ? "" : "Ultima poziție primită. "}
             {updatedAgoLabel(fix.recordedAt, clock)} ({formatClockRo(fix.recordedAt)})
           </p>
-          <p className="mt-1 text-xs text-muted tabular-nums" data-testid="trip-position-coords">
-            Poziție: {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
-          </p>
-          <div
-            className={`relative mt-3 h-64 overflow-hidden rounded-2xl border border-line${fresh ? "" : " opacity-60"}`}
-          >
-            <iframe
-              title="Harta autobuzului"
-              src={mapUrl}
-              className="h-full w-full"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-            />
-          </div>
+          <FixMap fix={fix} fresh={fresh} />
         </section>
         {!fresh && locationUrl ? <LiveLocation url={locationUrl} /> : null}
       </>
@@ -98,4 +122,26 @@ export function TripPosition({
   }
 
   return <LiveLocation url={locationUrl} />;
+}
+
+function FixMap({ fix, fresh }: { fix: PhoneFix; fresh: boolean }) {
+  const mapUrl = openStreetMapEmbedUrl(fix.latitude, fix.longitude);
+  return (
+    <>
+      <p className="mt-1 text-xs text-muted tabular-nums" data-testid="trip-position-coords">
+        Poziție: {fix.latitude.toFixed(5)}, {fix.longitude.toFixed(5)}
+      </p>
+      <div
+        className={`relative mt-3 h-64 overflow-hidden rounded-2xl border border-line${fresh ? "" : " opacity-60"}`}
+      >
+        <iframe
+          title="Harta autobuzului"
+          src={mapUrl}
+          className="h-full w-full"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+        />
+      </div>
+    </>
+  );
 }

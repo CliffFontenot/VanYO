@@ -18,7 +18,7 @@ export async function saveRunState(input: {
   tripId: string;
   date: string;
   code: RunCode;
-}): Promise<RunState> {
+}): Promise<{ state: RunState; changed: boolean }> {
   const record: RunState = {
     tripId: input.tripId,
     date: input.date,
@@ -26,17 +26,27 @@ export async function saveRunState(input: {
     source: "operator",
     updatedAt: new Date().toISOString(),
   };
+  let state = record;
+  let changed = false;
 
   await enqueue(async () => {
     const runs = await readRunsFromDisk();
+    const current = latestRun(record.tripId, record.date, runs);
+    if (current?.code === record.code) {
+      state = current;
+      changed = false;
+      return;
+    }
     runs.push(record);
+    state = record;
+    changed = true;
     const body = `${JSON.stringify({ source: "operator", runs }, null, 2)}\n`;
     const temporaryPath = `${runPath}.tmp`;
     await writeFile(temporaryPath, body, "utf8");
     await rename(temporaryPath, runPath);
   });
 
-  return record;
+  return { state, changed };
 }
 
 export function runForTrip(
@@ -44,6 +54,14 @@ export function runForTrip(
   date: string,
   runs: readonly RunState[],
 ): RunCode | null {
+  return latestRun(tripId, date, runs)?.code ?? null;
+}
+
+function latestRun(
+  tripId: string,
+  date: string,
+  runs: readonly RunState[],
+): RunState | null {
   let latest: RunState | null = null;
   for (const run of runs) {
     if (run.tripId !== tripId || run.date !== date) {
@@ -53,7 +71,7 @@ export function runForTrip(
       latest = run;
     }
   }
-  return latest?.code ?? null;
+  return latest;
 }
 
 async function readRunsFromDisk(): Promise<RunState[]> {

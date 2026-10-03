@@ -151,6 +151,9 @@ export default async function DrivePage(props: DrivePageProps) {
       <p className="mt-3 text-sm leading-6 text-muted">
         Același nume ca la administrare. La În curs, telefonul trimite locația.
       </p>
+      <p className="mt-2 text-sm leading-6 text-muted">
+        Locația se oprește dacă ecranul se închide. Aplicația de telefon va repara asta.
+      </p>
       {access === "unprotected" ? <UnprotectedNotice /> : null}
       <DriveLinks
         riderUrl={`${origin}/trips/${trip.id}`}

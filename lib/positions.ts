@@ -2,6 +2,7 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { connection } from "next/server";
 import {
+  isGpsRecordedAt,
   isLatitude,
   isLongitude,
   roundCoordinate,
@@ -22,12 +23,16 @@ export async function savePhonePosition(input: {
   tripId: string;
   latitude: number;
   longitude: number;
+  recordedAt?: string;
 }): Promise<PhonePosition> {
+  if (input.recordedAt !== undefined && !isGpsRecordedAt(input.recordedAt)) {
+    throw new Error("GPS recordedAt is not valid.");
+  }
   const record: PhonePosition = {
     tripId: input.tripId,
     latitude: roundCoordinate(input.latitude),
     longitude: roundCoordinate(input.longitude),
-    recordedAt: new Date().toISOString(),
+    recordedAt: input.recordedAt ?? new Date().toISOString(),
   };
 
   await enqueue(async () => {

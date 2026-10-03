@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { CancelTestPaymentButton } from "@/components/cancel-test-payment";
 import { DriveMiniMap } from "@/components/drive-mini-map";
 import { LiveLocation } from "@/components/live-location";
@@ -11,7 +12,7 @@ import {
 } from "@/components/ocazie-board";
 import { OperatorUnlock } from "@/components/operator-unlock";
 import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker";
-import { RunForm } from "@/components/run-form";
+import { RunToggle } from "@/components/run-toggle";
 import { RunLabel } from "@/components/run-label";
 import { ScreenWake } from "@/components/screen-wake";
 import { StatusPill } from "@/components/status-pill";
@@ -108,7 +109,9 @@ function DriveWaiting({
 }
 
 function DriveDesk({ view }: { view: DriveView }) {
-  const tracking = usePhoneTracking(view.id, view.runCode === "in-progress");
+  const [override, setOverride] = useState<{ code: RunCode; server: RunCode | null } | null>(null);
+  const runCode = override && override.server === view.runCode ? override.code : view.runCode;
+  const tracking = usePhoneTracking(view.id, runCode === "in-progress");
 
   return (
     <div className="mt-6">
@@ -117,7 +120,7 @@ function DriveDesk({ view }: { view: DriveView }) {
         {view.status.minutesLabel ? (
           <p className="text-sm font-semibold tabular-nums">{view.status.minutesLabel}</p>
         ) : null}
-        <RunLabel code={view.runCode} />
+        <RunLabel code={runCode} />
       </div>
       <p className="mt-3 text-lg font-semibold break-words">
         {view.fromStopName} → {view.toStopName}
@@ -178,10 +181,13 @@ function DriveDesk({ view }: { view: DriveView }) {
       ) : (
         <AcceptedOcasiePayments tripId={view.id} items={view.acceptedOcasii} framed />
       )}
-      <RunForm
+      <RunToggle
         tripId={view.id}
-        runCode={view.runCode}
-        onMarkInProgress={tracking.beginTracking}
+        runCode={runCode}
+        onRunCode={(code) => {
+          setOverride({ code, server: view.runCode });
+        }}
+        tracking={tracking}
       />
       <PhoneTrackingNote tracking={tracking} />
       <DriveMiniMap tracking={tracking} />

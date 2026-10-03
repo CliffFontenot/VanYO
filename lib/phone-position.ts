@@ -17,6 +17,15 @@ const EARTH_RADIUS_M = 6_371_000;
 
 export const POSITION_NOT_RUNNING_ERROR = "Cursa nu este în curs.";
 
+/** A posted fix may sit this far ahead of the server clock. */
+export const GPS_RECORDED_FUTURE_MS = 5 * 60 * 1000;
+
+/** A posted fix may be this old. Older points are rejected. */
+export const GPS_RECORDED_PAST_MS = 24 * 60 * 60 * 1000;
+
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 export type PhonePosition = {
   tripId: string;
   latitude: number;
@@ -36,6 +45,61 @@ export function isLatitude(value: unknown): value is number {
 
 export function isLongitude(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= -180 && value <= 180;
+}
+
+/** ISO time inside the accepted window: 5 minutes ahead, 24 hours behind. */
+export function isGpsRecordedAt(value: unknown, now = Date.now()): value is string {
+  if (typeof value !== "string" || !ISO_INSTANT.test(value)) {
+    return false;
+  }
+  const recorded = Date.parse(value);
+  if (!Number.isFinite(recorded) || !Number.isFinite(now)) {
+    return false;
+  }
+  if (recorded - now > GPS_RECORDED_FUTURE_MS) {
+    return false;
+  }
+  if (now - recorded > GPS_RECORDED_PAST_MS) {
+    return false;
+  }
+  return true;
+}
+
+export type GpsPostPoint = {
+  latitude: number;
+  longitude: number;
+  recordedAt: string;
+};
+
+/**
+ * Optional online-endpoint body. No lat/lng/recordedAt means no point.
+ * Any of those fields present requires all three to be valid.
+ */
+export function parseOptionalGpsPost(
+  body: unknown,
+  now = Date.now(),
+): { ok: true; point: GpsPostPoint | null } | { ok: false } {
+  if (!isPlainObject(body)) {
+    return { ok: false };
+  }
+  const hasLat = Object.prototype.hasOwnProperty.call(body, "lat");
+  const hasLng = Object.prototype.hasOwnProperty.call(body, "lng");
+  const hasTime = Object.prototype.hasOwnProperty.call(body, "recordedAt");
+  if (!hasLat && !hasLng && !hasTime) {
+    return { ok: true, point: null };
+  }
+  if (!hasLat || !hasLng || !hasTime) {
+    return { ok: false };
+  }
+  const { lat, lng, recordedAt } = body;
+  if (!isLatitude(lat) || !isLongitude(lng) || !isGpsRecordedAt(recordedAt, now)) {
+    return { ok: false };
+  }
+  return { ok: true, point: { latitude: lat, longitude: lng, recordedAt } };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isFreshPosition(recordedAt: string, now: number): boolean {
