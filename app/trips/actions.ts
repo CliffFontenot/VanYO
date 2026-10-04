@@ -3,6 +3,7 @@
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
+import { referralForForm } from "@/lib/referral";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
 import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
 import { createRideShareForRider } from "@/lib/ride-share";
@@ -81,11 +82,12 @@ export async function joinTrip(
   if (name.length > 60) {
     return unpaid({ error: "Numele este prea lung." });
   }
+  const referralCode = await referralForForm(String(formData.get("ref") ?? ""));
   if (intent === "pay") {
     if (await isStripeCheckoutEnabled()) {
-      return payListedSeatWithStripe(trip, name);
+      return payListedSeatWithStripe(trip, name, referralCode);
     }
-    return payListedSeat(trip, name);
+    return payListedSeat(trip, name, referralCode);
   }
   if (intent !== "join") {
     return unpaid({ error: "Alege o acțiune." });
@@ -104,6 +106,7 @@ export async function joinTrip(
     date: trip.date,
     name,
     stopId,
+    referralCode,
   });
   revalidatePath(`/trips/${trip.id}`);
   revalidatePath("/trips");
@@ -112,7 +115,11 @@ export async function joinTrip(
   return { error: null, saved: true, paid: false, amountRon: null, paidAt: null, ...(await shareFields(trip.id, trip.date, name)) };
 }
 
-async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFormState> {
+async function payListedSeatWithStripe(
+  trip: Trip,
+  name: string,
+  referralCode: string | null,
+): Promise<JoinFormState> {
   const boardings = await readBoardings();
   const boarding = boardingForName(boardings, trip.id, trip.date, name);
   if (!boarding) {
@@ -132,6 +139,7 @@ async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFo
     amountRon: trip.priceRon,
     headcount: 1,
     capacity,
+    referralCode,
   });
   if (!draft.ok) {
     if (draft.reason === "paid" && draft.payment.paidAt) {
@@ -160,7 +168,11 @@ async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFo
   redirect(opened.url);
 }
 
-async function payListedSeat(trip: Trip, name: string): Promise<JoinFormState> {
+async function payListedSeat(
+  trip: Trip,
+  name: string,
+  referralCode: string | null,
+): Promise<JoinFormState> {
   const boardings = await readBoardings();
   const boarding = boardingForName(boardings, trip.id, trip.date, name);
   if (!boarding) {
@@ -180,6 +192,7 @@ async function payListedSeat(trip: Trip, name: string): Promise<JoinFormState> {
     amountRon: trip.priceRon,
     headcount: 1,
     capacity,
+    referralCode,
   });
   if (!result.ok) {
     return unpaid({ error: "Nu sunt destule locuri libere." });

@@ -7,7 +7,7 @@ import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { TestModeBadge } from "@/components/test-badge";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { getDriveDeparture } from "@/lib/departures";
-import { readTripDriveAccess } from "@/lib/drive-access";
+import { readSignedDriverId, readTripDriveAccess } from "@/lib/drive-access";
 import { formatDateRo, formatRon } from "@/lib/format";
 import {
   acceptedOcasiiForTrip,
@@ -60,7 +60,7 @@ export default async function DrivePage(props: DrivePageProps) {
     notFound();
   }
 
-  const [boardings, reports, statuses, runs, payments, ocasii, origin] = await Promise.all([
+  const [boardings, reports, statuses, runs, payments, ocasii, origin, signedDriverId] = await Promise.all([
     readBoardings(),
     readRiderReports(),
     readOperatorStatuses(),
@@ -68,6 +68,7 @@ export default async function DrivePage(props: DrivePageProps) {
     readPayments(),
     readOcasii(),
     phoneOrigin(),
+    readSignedDriverId(),
   ]);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const ocasieActive = runCode === "in-progress";
@@ -146,7 +147,17 @@ export default async function DrivePage(props: DrivePageProps) {
       >
         Înapoi la administrare
       </Link>
-      <p className="mt-4 text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className="text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
+        {signedDriverId ? (
+          <Link
+            href="/sofer/autocolante"
+            className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
+          >
+            Autocolante
+          </Link>
+        ) : null}
+      </div>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Condu cursa</h1>
       {trip.listingStatus === "pending" ? (
         <p className="mt-3 rounded-2xl border border-gold bg-gold/10 px-4 py-3 text-sm font-semibold leading-6">

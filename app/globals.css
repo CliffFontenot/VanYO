@@ -47,4 +47,86 @@ input[type="time"] {
     max-width: none;
     padding: 0;
   }
+
+  body:has(.sticker-sheet) {
+    background: white;
+  }
+
+  body:has(.sticker-sheet) > header,
+  body:has(.sticker-sheet) > footer {
+    display: none !important;
+  }
+
+  body:has(.sticker-sheet) main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sticker-a6 .sticker-card,
+  .sticker-a5 .sticker-card {
+    aspect-ratio: auto;
+    width: auto;
+    border: none;
+    overflow: hidden;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  .sticker-a6 .sticker-card {
+    page: drum-a6;
+    height: 132mm;
+  }
+
+  .sticker-a5 .sticker-card {
+    page: drum-a5;
+    height: 188mm;
+  }
+
+  .sticker-card:last-child {
+    break-after: auto;
+  }
+}
+
+.sticker-card {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid #1c1712;
+  background: #fff;
+  color: #1c1712;
+  padding: 5mm;
+}
+
+.sticker-a6 .sticker-card {
+  aspect-ratio: 105 / 148;
+}
+
+.sticker-a5 .sticker-card {
+  aspect-ratio: 148 / 210;
+}
+
+.sticker-qr {
+  margin-top: auto;
+}
+
+.sticker-qr svg {
+  display: block;
+  width: 48mm;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+.sticker-a5 .sticker-qr svg {
+  width: 78mm;
+}
+
+@page drum-a6 {
+  size: 105mm 148mm;
+  margin: 6mm;
+}
+
+@page drum-a5 {
+  size: 148mm 210mm;
+  margin: 8mm;
 }

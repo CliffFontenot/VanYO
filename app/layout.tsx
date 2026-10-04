@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
+import { requestMetadataBase } from "@/lib/app-origin";
+import { HOME_DESCRIPTION, OG_LOCALE, SITE_NAME } from "@/lib/share-metadata";
 import { OPERATOR_LABEL, SAMPLE_LABEL } from "@/lib/trips";
 import "./globals.css";
 
@@ -14,19 +16,34 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "Drum Bun",
-    template: "%s · Drum Bun",
-  },
-  description: "O călătorie bună. Curse între București, Ploiești și Sinaia.",
-  applicationName: "Drum Bun",
-  appleWebApp: {
-    capable: true,
-    title: "Drum Bun",
-    statusBarStyle: "default",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: await requestMetadataBase(),
+    title: {
+      default: "Drum Bun",
+      template: "%s · Drum Bun",
+    },
+    description: HOME_DESCRIPTION,
+    applicationName: SITE_NAME,
+    openGraph: {
+      title: "Drum Bun",
+      description: HOME_DESCRIPTION,
+      siteName: SITE_NAME,
+      locale: OG_LOCALE,
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Drum Bun",
+      description: HOME_DESCRIPTION,
+    },
+    appleWebApp: {
+      capable: true,
+      title: "Drum Bun",
+      statusBarStyle: "default",
+    },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

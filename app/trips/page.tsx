@@ -1,24 +1,36 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RememberReferral } from "@/components/remember-referral";
 import { SearchForm } from "@/components/search-form";
 import { TripCard } from "@/components/trip-card";
-import {
-  formatDateRo,
-  formatTripCount,
-  todayInBucharest,
-} from "@/lib/format";
+import { formatDateRo, formatTripCount, todayInBucharest } from "@/lib/format";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
-import { searchDepartures } from "@/lib/departures";
 import { readOperatorStatuses } from "@/lib/operator-status";
+import { normalizeReferralCode } from "@/lib/referral-code";
 import { readRiderReports } from "@/lib/reports";
 import { readRunStates, runForTrip } from "@/lib/run-state";
+import { loadListedTrips, searchCardFor } from "@/lib/search-card";
 import { parseSearch, readParam, type SearchErrorCode } from "@/lib/search";
+import { shareMetadata } from "@/lib/share-metadata";
 import { statusForTrip } from "@/lib/trip-status";
 import { stopName } from "@/lib/trips";
 
-export const metadata: Metadata = {
-  title: "Curse",
-};
+export async function generateMetadata(props: PageProps<"/trips">): Promise<Metadata> {
+  const params = await props.searchParams;
+  const card = await searchCardFor(readParam(params.from), readParam(params.to), readParam(params.date));
+  if (!card) {
+    return {
+      title: "Curse",
+      description: "Curse între București, Ploiești și Sinaia.",
+    };
+  }
+  const image = `/og/cautare?from=${encodeURIComponent(card.from)}&to=${encodeURIComponent(card.to)}&date=${encodeURIComponent(card.date)}`;
+  return shareMetadata({
+    title: `${card.fromName} → ${card.toName}`,
+    description: card.description,
+    image: { url: image, alt: `${card.fromName} → ${card.toName}` },
+  });
+}
 
 const SEARCH_ERRORS: Record<SearchErrorCode, string> = {
   missing: "Completează de unde, până unde și data.",
@@ -35,10 +47,12 @@ export default async function TripsPage(props: PageProps<"/trips">) {
     date: readParam(params.date),
   });
   const today = todayInBucharest();
+  const referralCode = normalizeReferralCode(readParam(params.ref));
 
   if (!parsed.ok) {
     return (
       <div>
+        {referralCode ? <RememberReferral code={referralCode} /> : null}
         <h1 className="font-display text-4xl leading-none text-pine-deep">Curse</h1>
         <p role="alert" className="mt-4 text-sm font-medium text-danger">
           {SEARCH_ERRORS[parsed.code]}
@@ -59,7 +73,7 @@ export default async function TripsPage(props: PageProps<"/trips">) {
   const [reports, statuses, trips, boardings, runs] = await Promise.all([
     readRiderReports(),
     readOperatorStatuses(),
-    searchDepartures(parsed.from, parsed.to, parsed.date, today),
+    loadListedTrips(parsed.from, parsed.to, parsed.date),
     readBoardings(),
     readRunStates(),
   ]);
@@ -67,6 +81,7 @@ export default async function TripsPage(props: PageProps<"/trips">) {
 
   return (
     <div>
+      {referralCode ? <RememberReferral code={referralCode} /> : null}
       <h1 className="font-display text-4xl leading-none text-pine-deep">Curse</h1>
       <p className="mt-3 text-lg font-semibold">
         {stopName(parsed.from)} → {stopName(parsed.to)}
@@ -91,6 +106,7 @@ export default async function TripsPage(props: PageProps<"/trips">) {
                 status={statusForTrip(trip.id, trip.date, reports, statuses)}
                 runCode={runForTrip(trip.id, trip.date, runs)}
                 waiting={waitingForTrip(trip, boardings)}
+                referralCode={referralCode}
               />
             </li>
           ))}

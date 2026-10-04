@@ -2,10 +2,27 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { RideFollow } from "@/components/ride-follow";
 import { readPublicRide } from "@/lib/ride-share";
+import { OG_HEIGHT, OG_LOCALE, OG_WIDTH, SITE_NAME } from "@/lib/share-metadata";
+
+const FOLLOW_CARD = "Urmărește cursa pe Drum Bun";
 
 export const metadata: Metadata = {
   title: "Urmărește cursa",
+  description: FOLLOW_CARD,
   robots: { index: false, follow: false },
+  openGraph: {
+    title: FOLLOW_CARD,
+    description: FOLLOW_CARD,
+    siteName: SITE_NAME,
+    locale: OG_LOCALE,
+    type: "website",
+    images: [{ url: "/og/urmareste", width: OG_WIDTH, height: OG_HEIGHT, alt: FOLLOW_CARD }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: FOLLOW_CARD,
+    description: FOLLOW_CARD,
+  },
 };
 
 type FollowPageProps = {

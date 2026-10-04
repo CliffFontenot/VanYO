@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["stripe", "postgres"],
   // Migration files are read from disk once. Keep them in the server trace.
   outputFileTracingIncludes: {
-    "/**": ["./sql/departures.sql", "./sql/ride-shares.sql"],
+    "/**": ["./sql/departures.sql", "./sql/ride-shares.sql", "./assets/fonts/SourceSans3-Regular.ttf"],
   },
   async headers() {
     const privacy = [

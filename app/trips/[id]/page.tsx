@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DelayReportForm } from "@/components/delay-report-form";
 import { JoinTripForm } from "@/components/join-trip-form";
+import { RememberReferral } from "@/components/remember-referral";
 import { RunLabel } from "@/components/run-label";
 import { SampleBadge } from "@/components/sample-badge";
 import { StatusPill } from "@/components/status-pill";
@@ -19,6 +20,9 @@ import { readRiderReports } from "@/lib/reports";
 import { shownStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
+import { normalizeReferralCode } from "@/lib/referral-code";
+import { shareMetadata } from "@/lib/share-metadata";
+import { readParam } from "@/lib/search";
 import { RIDER_REPORT_NOTE, statusForTrip } from "@/lib/trip-status";
 
 export async function generateMetadata(
@@ -27,15 +31,23 @@ export async function generateMetadata(
   const { id } = await props.params;
   const trip = await getDeparture(id);
   if (!trip) {
-    return { title: "Cursă negăsită" };
+    return shareMetadata({
+      title: "Cursă negăsită",
+      description: "Cursa nu este pe Drum Bun.",
+    });
   }
-  return { title: `${trip.fromStopName} – ${trip.toStopName}` };
+  const route = `${trip.fromStopName} → ${trip.toStopName}`;
+  return shareMetadata({
+    title: route,
+    description: `${route}, ${formatDateRo(trip.date)}. Plecare ${trip.departsAt}, sosire ${trip.arrivesAt}. ${formatRon(trip.priceRon)}.`,
+  });
 }
 
 export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
   const { id } = await props.params;
   const search = await props.searchParams;
   const paymentCancelled = search.plata === "anulata";
+  const referralCode = normalizeReferralCode(readParam(search.ref));
   const stripeEnabled = await isStripeCheckoutEnabled();
   const [trip, reports, statuses, boardings, runs, positions] = await Promise.all([
     getDeparture(id),
@@ -58,6 +70,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
 
   return (
     <article>
+      {referralCode ? <RememberReferral code={referralCode} /> : null}
       <Link
         href={resultsHref}
         className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
@@ -130,6 +143,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         stops={stops.map((stop) => ({ id: stop.id, name: stop.name }))}
         stripeEnabled={stripeEnabled}
         paymentCancelled={paymentCancelled}
+        referralCode={referralCode}
       />
       <p className="mt-4 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-6 text-ink">
         Acestea sunt date {trip.label}.{" "}

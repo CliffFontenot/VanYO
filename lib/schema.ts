@@ -175,7 +175,7 @@ const STATEMENTS = [
 /**
  * Columns on tables that already exist. They stay out of RELATIONS so a later boot
  * still skips the heavier CREATE INDEX path, and they run after the new tables exist.
- * referral_code is unused until a later step attributes a ticket sale.
+ * referral_code stores the driver code a rider arrived with. It is not a payout.
  */
 const COLUMN_UPDATES = [
   `ALTER TABLE stops ADD COLUMN IF NOT EXISTS latitude double precision`,

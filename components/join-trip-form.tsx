@@ -29,6 +29,7 @@ export function JoinTripForm({
   stops,
   stripeEnabled,
   paymentCancelled,
+  referralCode = null,
 }: {
   tripId: string;
   tripDate: string;
@@ -36,6 +37,7 @@ export function JoinTripForm({
   stops: { id: string; name: string }[];
   stripeEnabled: boolean;
   paymentCancelled: boolean;
+  referralCode?: string | null;
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
   const [held, setHeld] = useState<HeldShare | null>(null);
@@ -55,6 +57,7 @@ export function JoinTripForm({
       </p>
       <input suppressHydrationWarning type="hidden" name="tripId" value={tripId} />
       <input suppressHydrationWarning type="hidden" name="date" value={tripDate} />
+      {referralCode ? <input type="hidden" name="ref" value={referralCode} /> : null}
       <div className="mt-4">
         <label htmlFor="rider-name" className="text-sm font-semibold">
           Nume

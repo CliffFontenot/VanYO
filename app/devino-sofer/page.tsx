@@ -3,10 +3,12 @@ import { OnboardingDone } from "@/components/onboarding-done";
 import { OnboardingWizard } from "@/components/onboarding-wizard";
 import { nextDriveHrefFor, readDriverProfile } from "@/lib/drivers";
 import { readSignedDriverId } from "@/lib/drive-access";
+import { shareMetadata } from "@/lib/share-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = shareMetadata({
   title: "Devino șofer",
-};
+  description: "Devino șofer pe coridorul București, Ploiești și Sinaia.",
+});
 
 export default async function DevinoSoferPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

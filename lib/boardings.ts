@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
+import { storedReferralCode } from "@/lib/referral";
 import { shownStops } from "@/lib/route-stops";
 import type { StopId } from "@/lib/trips";
 
@@ -70,6 +71,7 @@ export async function saveBoarding(input: {
   date: string;
   name: string;
   stopId: string;
+  referralCode?: string | null;
 }): Promise<Boarding> {
   const name = cleanName(input.name);
   if (
@@ -82,16 +84,20 @@ export async function saveBoarding(input: {
   }
 
   const key = boardingNameKey(name);
+  const referralCode = await storedReferralCode(input.referralCode);
   const rows = await query(
     (sql) => sql<BoardingRow[]>`
       INSERT INTO boardings (
-        id, trip_id, trip_date, name, name_key, stop_id, source, reported_at
+        id, trip_id, trip_date, name, name_key, stop_id, source, reported_at, referral_code
       ) VALUES (
         ${`board-${crypto.randomUUID()}`}, ${input.tripId}, ${input.date}, ${name},
-        ${key}, ${input.stopId}, ${"rider"}, ${new Date().toISOString()}
+        ${key}, ${input.stopId}, ${"rider"}, ${new Date().toISOString()}, ${referralCode}
       )
       ON CONFLICT (trip_id, trip_date, name_key)
-      DO UPDATE SET name = EXCLUDED.name, stop_id = EXCLUDED.stop_id
+      DO UPDATE SET
+        name = EXCLUDED.name,
+        stop_id = EXCLUDED.stop_id,
+        referral_code = COALESCE(boardings.referral_code, EXCLUDED.referral_code)
       RETURNING id, trip_id, trip_date, name, stop_id, source, reported_at
     `,
   );

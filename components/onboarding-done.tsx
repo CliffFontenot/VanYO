@@ -26,6 +26,12 @@ export function OnboardingDone({
           Pagina de condus apare la următoarea plecare.
         </p>
       )}
+      <Link
+        href="/sofer/autocolante"
+        className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-paper text-base font-semibold text-pine"
+      >
+        Printează autocolante
+      </Link>
     </div>
   );
 }

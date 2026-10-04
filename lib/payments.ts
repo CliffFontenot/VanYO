@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { query, transaction, type Tx } from "@/lib/db";
+import { storedReferralCode } from "@/lib/referral";
 import {
   CANCELLED_STATUS,
   PAID_STATUS,
@@ -76,8 +77,10 @@ export async function saveTestPayment(input: {
   amountRon: number;
   headcount: number;
   capacity: number;
+  referralCode?: string | null;
 }): Promise<SavePaymentResult> {
   assertPaymentInput(input);
+  const referralCode = await storedReferralCode(input.referralCode);
 
   return transaction(async (tx) => {
     await lockTripSeats(tx, input.tripId);
@@ -105,7 +108,7 @@ export async function saveTestPayment(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, Boolean(current));
+    await writePayment(tx, payment, Boolean(current), referralCode);
     return { ok: true, payment };
   });
 }
@@ -119,8 +122,10 @@ export async function saveUnpaidCheckout(input: {
   amountRon: number;
   headcount: number;
   capacity: number;
+  referralCode?: string | null;
 }): Promise<UnpaidCheckoutResult> {
   assertPaymentInput(input);
+  const referralCode = await storedReferralCode(input.referralCode);
 
   return transaction(async (tx) => {
     await lockTripSeats(tx, input.tripId);
@@ -158,7 +163,7 @@ export async function saveUnpaidCheckout(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, Boolean(current));
+    await writePayment(tx, payment, Boolean(current), referralCode);
     return { ok: true, payment };
   });
 }
@@ -189,7 +194,7 @@ export async function attachStripeSession(
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true);
+    await writePayment(tx, payment, true, null);
     return payment;
   });
 }
@@ -257,7 +262,7 @@ export async function markStripePaymentAchitat(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true);
+    await writePayment(tx, payment, true, null);
     return { ok: true, payment, already: false };
   });
 }
@@ -288,7 +293,7 @@ export async function cancelTestPaymentRecord(
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true);
+    await writePayment(tx, payment, true, null);
     return { ok: true, payment };
   });
 }
@@ -361,7 +366,12 @@ async function paymentByIdForUpdate(tx: Tx, id: string): Promise<TestPayment | n
   return rows[0] ? requiredPayment(rows[0]) : null;
 }
 
-async function writePayment(tx: Tx, payment: TestPayment, exists: boolean): Promise<void> {
+async function writePayment(
+  tx: Tx,
+  payment: TestPayment,
+  exists: boolean,
+  referralCode: string | null,
+): Promise<void> {
   if (exists) {
     await tx`
       UPDATE payments SET
@@ -373,7 +383,8 @@ async function writePayment(tx: Tx, payment: TestPayment, exists: boolean): Prom
         status = ${payment.status},
         paid_at = ${payment.paidAt},
         cancelled_at = ${payment.cancelledAt},
-        stripe_session_id = ${payment.stripeSessionId}
+        stripe_session_id = ${payment.stripeSessionId},
+        referral_code = COALESCE(referral_code, ${referralCode})
       WHERE id = ${payment.id}
     `;
     return;
@@ -381,11 +392,12 @@ async function writePayment(tx: Tx, payment: TestPayment, exists: boolean): Prom
   await tx`
     INSERT INTO payments (
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id
+      status, paid_at, cancelled_at, stripe_session_id, referral_code
     ) VALUES (
       ${payment.id}, ${payment.label}, ${payment.subject}, ${payment.subjectId},
       ${payment.tripId}, ${payment.date}, ${payment.amountRon}, ${payment.headcount},
-      ${payment.status}, ${payment.paidAt}, ${payment.cancelledAt}, ${payment.stripeSessionId}
+      ${payment.status}, ${payment.paidAt}, ${payment.cancelledAt}, ${payment.stripeSessionId},
+      ${referralCode}
     )
   `;
 }

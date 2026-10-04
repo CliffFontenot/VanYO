@@ -13,15 +13,18 @@ export function TripCard({
   status,
   runCode,
   waiting,
+  referralCode = null,
 }: {
   trip: Trip;
   status: TripStatus;
   runCode: RunCode | null;
   waiting: { stopId: string; stopName: string; count: number }[];
+  referralCode?: string | null;
 }) {
+  const href = referralCode ? `/trips/${trip.id}?ref=${referralCode}` : `/trips/${trip.id}`;
   return (
     <article className="rounded-3xl border border-line bg-card p-4 shadow-[0_16px_36px_-30px_rgba(28,23,18,0.8)]">
-      <Link href={`/trips/${trip.id}`} className="block rounded-2xl">
+      <Link href={href} className="block rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SampleBadge label={trip.label} />
