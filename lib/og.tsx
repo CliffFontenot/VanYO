@@ -198,6 +198,60 @@ export function SearchShareCard({
   );
 }
 
+/** Same card as the search preview, with a free detail line instead of a capitalized date. */
+export function RouteShareCard({
+  from,
+  to,
+  detail,
+  countLabel,
+  priceLabel,
+}: {
+  from: string;
+  to: string;
+  detail: string;
+  countLabel: string;
+  priceLabel: string | null;
+}) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        backgroundColor: CARD,
+        color: INK,
+        fontFamily: FONT,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          backgroundColor: PINE_DEEP,
+          color: PAPER,
+          padding: "36px 64px",
+          fontSize: 42,
+        }}
+      >
+        Drum Bun
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "48px 64px 56px" }}>
+        <RouteLine from={from} to={to} />
+        <div style={{ display: "flex", marginTop: 28, fontSize: 32 }}>{detail}</div>
+        <div style={{ display: "flex", marginTop: 40, alignItems: "flex-end", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", fontSize: 48, color: PINE }}>{countLabel}</div>
+          {priceLabel ? (
+            <div style={{ display: "flex", fontSize: 48, color: PINE_DEEP }}>{priceLabel}</div>
+          ) : (
+            <div style={{ display: "flex" }} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RouteLine({ from, to }: { from: string; to: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>

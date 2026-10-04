@@ -47,6 +47,12 @@ export default async function HomePage(props: PageProps<"/">) {
         Opresc o ocazie
       </Link>
       <Link
+        href="/rute"
+        className="mt-3 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
+      >
+        Rute și orare
+      </Link>
+      <Link
         href="/devino-sofer"
         className="mt-3 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
       >

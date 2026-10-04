@@ -210,6 +210,7 @@ const RELATIONS = STATEMENTS.map((statement) => /IF NOT EXISTS (\w+)/.exec(state
 const SQL_MIGRATIONS = [
   { id: "departures-v1", file: "departures.sql" },
   { id: "ride-shares-v1", file: "ride-shares.sql" },
+  { id: "route-waitlist-v1", file: "route-waitlist.sql" },
 ] as const;
 
 export async function ensureSchema(sql: Sql): Promise<void> {

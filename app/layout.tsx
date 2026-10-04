@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
+import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { requestMetadataBase } from "@/lib/app-origin";
 import { HOME_DESCRIPTION, OG_LOCALE, SITE_NAME } from "@/lib/share-metadata";
@@ -67,6 +68,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <p>Drum Bun · București, Ploiești, Sinaia</p>
           <p className="mt-1">
             Prețuri în RON · {SAMPLE_LABEL} și {OPERATOR_LABEL}
+          </p>
+          <p className="mt-2">
+            <Link href="/rute" className="font-semibold text-pine underline-offset-2 hover:underline">
+              Rute
+            </Link>
           </p>
         </footer>
       </body>

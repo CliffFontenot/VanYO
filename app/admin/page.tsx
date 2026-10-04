@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminGate } from "@/components/admin-gate";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PendingDrivers } from "@/components/pending-drivers";
+import { WaitlistAdmin } from "@/components/waitlist-admin";
 import { listCatalogTrips } from "@/lib/departures";
 import { listPendingDrivers } from "@/lib/drivers";
 import { readDriveAccess } from "@/lib/drive-access";
@@ -10,6 +11,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { readRiderReports } from "@/lib/reports";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { statusForTrip } from "@/lib/trip-status";
+import { listWaitlistGroups } from "@/lib/waitlist";
 
 export const metadata: Metadata = {
   title: "Administrare",
@@ -28,12 +30,13 @@ export default async function AdminPage() {
   }
 
   const today = todayInBucharest();
-  const [trips, reports, statuses, runs, pendingDrivers] = await Promise.all([
+  const [trips, reports, statuses, runs, pendingDrivers, waitlist] = await Promise.all([
     listCatalogTrips(today),
     readRiderReports(),
     readOperatorStatuses(),
     readRunStates(),
     listPendingDrivers(),
+    listWaitlistGroups(),
   ]);
   const rows = trips.map((trip) => ({
     trip,
@@ -51,6 +54,7 @@ export default async function AdminPage() {
       {access === "unprotected" ? <UnprotectedNotice /> : null}
       <PendingDrivers drivers={pendingDrivers} />
       <AdminGate today={today} rows={rows} />
+      <WaitlistAdmin groups={waitlist} />
     </section>
   );
 }

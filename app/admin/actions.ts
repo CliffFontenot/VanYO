@@ -10,6 +10,7 @@ import { parseLiveLocationUrl } from "@/lib/map-link";
 import { saveOperatorStatus } from "@/lib/operator-status";
 import { isOperatorStatusCode } from "@/lib/trip-status";
 import { isRealisticDuration, resolveStopId } from "@/lib/trips";
+import { deleteWaitlist } from "@/lib/waitlist";
 
 export type DepartureFormState = {
   error: string | null;
@@ -213,6 +214,29 @@ async function decideRoute(
     revalidatePath(`/trips/${tripId}`);
     revalidatePath(`/drive/${tripId}`);
   }
+  refresh();
+  return { error: null };
+}
+
+const WAITLIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export async function deleteWaitlistEntry(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+  const id = readText(formData, "id").trim();
+  if (!WAITLIST_ID.test(id)) {
+    return { error: "Înscrierea nu există." };
+  }
+  const removed = await deleteWaitlist(id);
+  if (!removed) {
+    return { error: "Înscrierea nu există." };
+  }
+  revalidatePath("/admin");
   refresh();
   return { error: null };
 }
