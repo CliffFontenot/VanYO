@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
 import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
+import { createRideShareForRider } from "@/lib/ride-share";
+import { RIDE_SHARE_CREATE_FAILED } from "@/lib/ride-share-public";
 import { openStripeCheckout } from "@/lib/stripe-checkout";
 import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import type { PhoneFix } from "@/lib/phone-position";
@@ -56,6 +58,9 @@ export type JoinFormState = {
   paid: boolean;
   amountRon: number | null;
   paidAt: string | null;
+  sharePath: string | null;
+  shareUrl: string | null;
+  shareError: string | null;
 };
 
 export async function joinTrip(
@@ -64,9 +69,10 @@ export async function joinTrip(
 ): Promise<JoinFormState> {
   const intent = String(formData.get("intent") ?? "join").trim();
   const tripId = String(formData.get("tripId") ?? "").trim();
+  const date = String(formData.get("date") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
   const trip = await getDeparture(tripId);
-  if (!trip) {
+  if (!trip || date !== trip.date) {
     return unpaid({ error: "Cursa nu există." });
   }
   if (!name) {
@@ -103,7 +109,7 @@ export async function joinTrip(
   revalidatePath("/trips");
   revalidatePath(`/drive/${trip.id}`);
   refresh();
-  return { error: null, saved: true, paid: false, amountRon: null, paidAt: null };
+  return { error: null, saved: true, paid: false, amountRon: null, paidAt: null, ...(await shareFields(trip.id, trip.date, name)) };
 }
 
 async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFormState> {
@@ -135,6 +141,9 @@ async function payListedSeatWithStripe(trip: Trip, name: string): Promise<JoinFo
         paid: true,
         amountRon: draft.payment.amountRon,
         paidAt: draft.payment.paidAt,
+        sharePath: null,
+        shareUrl: null,
+        shareError: null,
       };
     }
     return unpaid({ error: "Nu sunt destule locuri libere." });
@@ -187,11 +196,39 @@ async function payListedSeat(trip: Trip, name: string): Promise<JoinFormState> {
     paid: true,
     amountRon: result.payment.amountRon,
     paidAt: result.payment.paidAt,
+    sharePath: null,
+    shareUrl: null,
+    shareError: null,
   };
 }
 
+async function shareFields(
+  tripId: string,
+  date: string,
+  name: string,
+): Promise<Pick<JoinFormState, "sharePath" | "shareUrl" | "shareError">> {
+  try {
+    const share = await createRideShareForRider({ tripId, date, name });
+    if (!share.ok) {
+      return { sharePath: null, shareUrl: null, shareError: share.message };
+    }
+    return { sharePath: share.path, shareUrl: share.url, shareError: null };
+  } catch {
+    return { sharePath: null, shareUrl: null, shareError: RIDE_SHARE_CREATE_FAILED };
+  }
+}
+
 function unpaid(input: { error: string }): JoinFormState {
-  return { error: input.error, saved: false, paid: false, amountRon: null, paidAt: null };
+  return {
+    error: input.error,
+    saved: false,
+    paid: false,
+    amountRon: null,
+    paidAt: null,
+    sharePath: null,
+    shareUrl: null,
+    shareError: null,
+  };
 }
 
 export async function readPhonePosition(tripId: string): Promise<{

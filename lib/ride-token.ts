@@ -1,0 +1,12 @@
+import { createHash, randomBytes } from "node:crypto";
+
+const TOKEN_BYTES = 32;
+
+/** Unguessable URL token. Callers store only hashRideToken of this value. */
+export function newRideToken(): string {
+  return randomBytes(TOKEN_BYTES).toString("base64url");
+}
+
+export function hashRideToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}

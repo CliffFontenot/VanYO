@@ -3,9 +3,20 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // The Stripe SDK uses Node crypto and must not be bundled into the client graph.
   serverExternalPackages: ["stripe", "postgres"],
-  // The departure migration is read from disk once. Keep the file in the server trace.
+  // Migration files are read from disk once. Keep them in the server trace.
   outputFileTracingIncludes: {
-    "/**": ["./sql/departures.sql"],
+    "/**": ["./sql/departures.sql", "./sql/ride-shares.sql"],
+  },
+  async headers() {
+    const privacy = [
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Cache-Control", value: "no-store" },
+    ];
+    return [
+      { source: "/urmareste/:path*", headers: privacy },
+      { source: "/api/urmareste/:path*", headers: privacy },
+    ];
   },
   // A phone on the same Wi-Fi loads /_next from a private host. Dev blocks that unless it is listed.
   allowedDevOrigins: [

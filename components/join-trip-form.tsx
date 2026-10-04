@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { joinTrip, type JoinFormState } from "@/app/trips/actions";
+import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
 
@@ -11,22 +12,36 @@ const initialState: JoinFormState = {
   paid: false,
   amountRon: null,
   paidAt: null,
+  sharePath: null,
+  shareUrl: null,
+  shareError: null,
+};
+
+type HeldShare = {
+  path: string;
+  url: string | null;
 };
 
 export function JoinTripForm({
   tripId,
+  tripDate,
   priceRon,
   stops,
   stripeEnabled,
   paymentCancelled,
 }: {
   tripId: string;
+  tripDate: string;
   priceRon: number;
   stops: { id: string; name: string }[];
   stripeEnabled: boolean;
   paymentCancelled: boolean;
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
+  const [held, setHeld] = useState<HeldShare | null>(null);
+  if (state.sharePath && held?.path !== state.sharePath) {
+    setHeld({ path: state.sharePath, url: state.shareUrl });
+  }
 
   if (stops.length === 0) {
     return null;
@@ -39,6 +54,7 @@ export function JoinTripForm({
         Numele și oprirea rămân pe lista acestei curse.
       </p>
       <input suppressHydrationWarning type="hidden" name="tripId" value={tripId} />
+      <input suppressHydrationWarning type="hidden" name="date" value={tripDate} />
       <div className="mt-4">
         <label htmlFor="rider-name" className="text-sm font-semibold">
           Nume
@@ -92,6 +108,12 @@ export function JoinTripForm({
       >
         {pending ? "Se salvează…" : "Vin cu cursa asta"}
       </button>
+      {state.shareError ? (
+        <p role="alert" className="mt-3 text-sm font-medium text-danger">
+          {state.shareError}
+        </p>
+      ) : null}
+      {held ? <RideShareLinks path={held.path} absoluteUrl={held.url} /> : null}
       <div className="mt-4 border-t border-line pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-muted">Preț loc</p>

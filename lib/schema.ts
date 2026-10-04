@@ -203,8 +203,14 @@ const RELATIONS = STATEMENTS.map((statement) => /IF NOT EXISTS (\w+)/.exec(state
   (name): name is string => Boolean(name),
 );
 
-/** New tables live in sql/departures.sql and run once. A later boot only reads this id. */
-const DEPARTURES_MIGRATION_ID = "departures-v1";
+/**
+ * SQL files run in order, once each. A later boot only reads the marker id.
+ * departures-v1 creates schema_migrations, so it stays first.
+ */
+const SQL_MIGRATIONS = [
+  { id: "departures-v1", file: "departures.sql" },
+  { id: "ride-shares-v1", file: "ride-shares.sql" },
+] as const;
 
 export async function ensureSchema(sql: Sql): Promise<void> {
   // Every cold start runs this. Skip the DDL (CREATE INDEX takes a table lock) when all exist.
@@ -224,40 +230,43 @@ export async function ensureSchema(sql: Sql): Promise<void> {
       await sql.unsafe(statement);
     }
   }
-  await applyDeparturesMigration(sql);
+  await applySqlMigrations(sql);
   await backfillCorridorStopPins(sql);
 }
 
-/**
- * Create departure tables and copy existing routes once.
- * The catalog check is a read. The file's DDL does not run again after the marker row exists.
- */
-async function applyDeparturesMigration(sql: Sql): Promise<void> {
-  if (await departuresMigrationApplied(sql)) {
+/** Each file is skipped once its schema_migrations row exists, so boot does not lock tables again. */
+async function applySqlMigrations(sql: Sql): Promise<void> {
+  for (const migration of SQL_MIGRATIONS) {
+    await applySqlMigration(sql, migration.id, migration.file);
+  }
+}
+
+async function applySqlMigration(sql: Sql, id: string, file: string): Promise<void> {
+  if (await migrationApplied(sql, id)) {
     return;
   }
-  const source = readFileSync(join(process.cwd(), "sql", "departures.sql"), "utf8");
+  const source = readFileSync(join(process.cwd(), "sql", file), "utf8");
   const statements = sqlStatements(source);
   await sql.begin(async (tx) => {
     // Two cold starts (Mac and Vercel, or two lambdas) may race here. One waits, then sees the marker.
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-migration:${DEPARTURES_MIGRATION_ID}`}))`;
-    if (await departuresMigrationApplied(tx as unknown as Sql)) {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-migration:${id}`}))`;
+    if (await migrationApplied(tx as unknown as Sql, id)) {
       return;
     }
-    // ALTER TABLE trips needs a short exclusive lock. Give up instead of queueing every reader behind it.
+    // ALTER TABLE needs a short exclusive lock. Give up instead of queueing every reader behind it.
     await tx.unsafe("SET LOCAL lock_timeout = '5s'");
     for (const statement of statements) {
       await tx.unsafe(statement);
     }
     await tx`
       INSERT INTO schema_migrations (id, applied_at)
-      VALUES (${DEPARTURES_MIGRATION_ID}, now())
+      VALUES (${id}, now())
       ON CONFLICT (id) DO NOTHING
     `;
   });
 }
 
-async function departuresMigrationApplied(sql: Sql): Promise<boolean> {
+async function migrationApplied(sql: Sql, id: string): Promise<boolean> {
   const [rel] = await sql<{ n: number }[]>`
     SELECT count(*)::int AS n
     FROM pg_class c
@@ -268,7 +277,7 @@ async function departuresMigrationApplied(sql: Sql): Promise<boolean> {
     return false;
   }
   const [row] = await sql<{ id: string }[]>`
-    SELECT id FROM schema_migrations WHERE id = ${DEPARTURES_MIGRATION_ID}
+    SELECT id FROM schema_migrations WHERE id = ${id}
   `;
   return Boolean(row);
 }

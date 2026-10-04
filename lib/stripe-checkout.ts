@@ -20,6 +20,8 @@ export type StripeReturnResult = {
   returnLabel: string;
   revalidateTripId: string | null;
   revalidateOcasieId: string | null;
+  /** Set only after a verified boarding payment. Never a trip id on its own. */
+  shareBoardingId: string | null;
 };
 
 export type StripeSettleReason =
@@ -281,6 +283,7 @@ function toReturnResult(result: StripeSettleResult): StripeReturnResult {
     returnLabel: link.returnLabel,
     revalidateTripId: result.payment.tripId,
     revalidateOcasieId: result.payment.subject === "ocazie" ? result.payment.subjectId : null,
+    shareBoardingId: result.payment.subject === "boarding" ? result.payment.subjectId : null,
   };
 }
 
@@ -319,6 +322,7 @@ function unpaidResult(message: string): StripeReturnResult {
     returnLabel: "Înapoi la căutare",
     revalidateTripId: null,
     revalidateOcasieId: null,
+    shareBoardingId: null,
   };
 }
 

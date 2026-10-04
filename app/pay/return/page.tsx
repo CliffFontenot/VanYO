@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
+import { createRideShareForBoarding } from "@/lib/ride-share";
+import { RIDE_SHARE_CREATE_FAILED } from "@/lib/ride-share-public";
 import { confirmStripeReturn } from "@/lib/stripe-checkout";
 
 export const metadata: Metadata = {
@@ -13,12 +16,23 @@ function oneParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value : "";
 }
 
+async function shareForVerifiedBoarding(boardingId: string): Promise<
+  { ok: true; path: string; url: string | null } | { ok: false; message: string }
+> {
+  try {
+    return await createRideShareForBoarding(boardingId);
+  } catch {
+    return { ok: false, message: RIDE_SHARE_CREATE_FAILED };
+  }
+}
+
 export default async function PayReturnPage(props: {
   searchParams: Promise<{ session_id?: string | string[] }>;
 }) {
   await connection();
   const params = await props.searchParams;
   const result = await confirmStripeReturn(oneParam(params.session_id));
+  const share = result.paid && result.shareBoardingId ? await shareForVerifiedBoarding(result.shareBoardingId) : null;
   // Trip, drive, admin and ocasie pages are dynamic and read fresh data on every request,
   // so no revalidatePath here (Next.js forbids it during render).
 
@@ -42,6 +56,12 @@ export default async function PayReturnPage(props: {
           {result.message}
         </p>
       )}
+      {share?.ok ? <RideShareLinks path={share.path} absoluteUrl={share.url} /> : null}
+      {share && !share.ok ? (
+        <p role="alert" className="mt-4 text-sm font-medium text-danger">
+          {share.message}
+        </p>
+      ) : null}
       <Link
         href={result.returnHref}
         className="mt-6 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"

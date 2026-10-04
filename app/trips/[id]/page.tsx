@@ -125,6 +125,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       <WaitingCounts stops={waiting} />
       <JoinTripForm
         tripId={trip.id}
+        tripDate={trip.date}
         priceRon={trip.priceRon}
         stops={stops.map((stop) => ({ id: stop.id, name: stop.name }))}
         stripeEnabled={stripeEnabled}
