@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { OPERATOR_LABEL, corridorDurationMinutes, resolveStopId, type StopId } from "@/lib/catalog-shared";
+import { OPERATOR_LABEL, STOPS, corridorDurationMinutes, resolveStopId, type StopId } from "@/lib/catalog-shared";
 import { isCityId, type CityId } from "@/lib/corridor";
 import { query, transaction, type Sql, type Tx } from "@/lib/db";
 import { isDriverId } from "@/lib/drive-pin";
@@ -16,6 +16,7 @@ import {
   PHONE_LIMIT_ERROR,
   datesForWeekdays,
   formatWeekdays,
+  type DirectionDraft,
   type RouteDraft,
   type StopDraft,
 } from "@/lib/onboarding";
@@ -60,10 +61,13 @@ export type PendingDriverView = {
   routes: {
     id: string;
     directionLabel: string;
-    weekdaysLabel: string;
-    departsAt: string;
-    priceRon: number;
-    stopNames: string[];
+    departures: {
+      id: string;
+      weekdaysLabel: string;
+      departsAt: string;
+      priceRon: number;
+      stopNames: string[];
+    }[];
   }[];
 };
 
@@ -251,8 +255,8 @@ export async function previewNewStop(input: {
 
 export async function saveDriverRoutes(
   driverId: string,
-  outbound: RouteDraft,
-  returnRoute: RouteDraft | null,
+  outbound: DirectionDraft,
+  returnDirection: DirectionDraft | null,
 ): Promise<{ ok: true; driveHref: string | null } | { ok: false; error: string }> {
   if (!isDriverId(driverId)) {
     return { ok: false, error: "Verifică numărul de telefon ca să continui." };
@@ -282,13 +286,13 @@ export async function saveDriverRoutes(
       `;
       await tx`UPDATE drivers SET operator_id = ${operatorId} WHERE id = ${driverId}`;
       const pins = await loadNamedPins(tx);
-      const outboundSaved = await insertRoute(tx, {
+      const outboundSaved = await insertDirection(tx, {
         driverId,
         operatorId,
         operatorName: profile.name,
         seats: profile.seats,
         direction: "outbound",
-        draft: outbound,
+        directionDraft: outbound,
         today,
         pins,
       });
@@ -296,14 +300,14 @@ export async function saveDriverRoutes(
         failure = outboundSaved.error;
         throw new Error(ROUTE_ROLLBACK);
       }
-      if (returnRoute) {
-        const returnSaved = await insertRoute(tx, {
+      if (returnDirection) {
+        const returnSaved = await insertDirection(tx, {
           driverId,
           operatorId,
           operatorName: profile.name,
           seats: profile.seats,
           direction: "return",
-          draft: returnRoute,
+          directionDraft: returnDirection,
           today,
           pins,
         });
@@ -336,9 +340,14 @@ export async function listPendingDrivers(): Promise<PendingDriverView[]> {
         referral_code: string;
         route_id: string;
         direction: string;
-        weekdays: string;
-        departs_at: string;
-        price_ron: number;
+        route_weekdays: string;
+        route_departs_at: string;
+        route_price_ron: number;
+        departure_id: string | null;
+        departure_weekdays: string | null;
+        departure_departs_at: string | null;
+        departure_price_ron: number | null;
+        departure_position: number | null;
       }[]
     >`
       SELECT
@@ -350,34 +359,48 @@ export async function listPendingDrivers(): Promise<PendingDriverView[]> {
         d.referral_code,
         r.id AS route_id,
         r.direction,
-        r.weekdays,
-        r.departs_at,
-        r.price_ron
+        r.weekdays AS route_weekdays,
+        r.departs_at AS route_departs_at,
+        r.price_ron AS route_price_ron,
+        dep.id AS departure_id,
+        dep.weekdays AS departure_weekdays,
+        dep.departs_at AS departure_departs_at,
+        dep.price_ron AS departure_price_ron,
+        dep.position AS departure_position
       FROM driver_routes r
       JOIN drivers d ON d.id = r.driver_id
+      LEFT JOIN driver_departures dep ON dep.route_id = r.id
       WHERE r.status = 'pending'
-      ORDER BY d.created_at, r.direction
+      ORDER BY d.created_at, r.direction, dep.position, dep.departs_at
     `,
   );
   if (routes.length === 0) {
     return [];
   }
+  const departureIds = routes.flatMap((route) => (route.departure_id ? [route.departure_id] : []));
+  const routeIds = routes.map((route) => route.route_id);
   const stopRows = await query(
-    (sql) => sql<{ route_id: string; position: number; name: string }[]>`
-      SELECT rs.route_id, rs.position, s.name
+    (sql) => sql<{ owner_id: string; position: number; name: string }[]>`
+      SELECT rs.route_id AS owner_id, rs.position, s.name
       FROM driver_route_stops rs
       JOIN stops s ON s.id = rs.stop_id
-      WHERE rs.route_id IN ${sql(routes.map((route) => route.route_id))}
-      ORDER BY rs.route_id, rs.position
+      WHERE rs.route_id IN ${sql(routeIds)}
+      UNION ALL
+      SELECT ds.departure_id AS owner_id, ds.position, s.name
+      FROM driver_departure_stops ds
+      JOIN stops s ON s.id = ds.stop_id
+      WHERE ds.departure_id IN ${sql(departureIds.length > 0 ? departureIds : ["__none__"])}
+      ORDER BY owner_id, position
     `,
   );
   const names = new Map<string, string[]>();
   for (const row of stopRows) {
-    const list = names.get(row.route_id) ?? [];
+    const list = names.get(row.owner_id) ?? [];
     list.push(row.name);
-    names.set(row.route_id, list);
+    names.set(row.owner_id, list);
   }
   const grouped = new Map<string, PendingDriverView>();
+  const seenRoutes = new Map<string, PendingDriverView["routes"][number]>();
   for (const route of routes) {
     let driver = grouped.get(route.driver_id);
     if (!driver) {
@@ -392,17 +415,33 @@ export async function listPendingDrivers(): Promise<PendingDriverView[]> {
       };
       grouped.set(route.driver_id, driver);
     }
-    const days = route.weekdays
+    let card = seenRoutes.get(route.route_id);
+    if (!card) {
+      card = {
+        id: route.route_id,
+        directionLabel: route.direction === "return" ? "Întors" : "Dus",
+        departures: [],
+      };
+      seenRoutes.set(route.route_id, card);
+      driver.routes.push(card);
+    }
+    const departureId = route.departure_id;
+    const weekdays = departureId ? route.departure_weekdays : route.route_weekdays;
+    const departsAt = departureId ? route.departure_departs_at : route.route_departs_at;
+    const priceRon = departureId ? route.departure_price_ron : route.route_price_ron;
+    if (!weekdays || !departsAt || priceRon === null) {
+      continue;
+    }
+    const days = weekdays
       .split(",")
       .map((day) => Number(day))
       .filter((day) => Number.isInteger(day));
-    driver.routes.push({
-      id: route.route_id,
-      directionLabel: route.direction === "return" ? "Întors" : "Dus",
+    card.departures.push({
+      id: departureId ?? route.route_id,
       weekdaysLabel: formatWeekdays(days),
-      departsAt: route.departs_at,
-      priceRon: route.price_ron,
-      stopNames: names.get(route.route_id) ?? [],
+      departsAt,
+      priceRon,
+      stopNames: names.get(departureId ?? route.route_id) ?? [],
     });
   }
   return [...grouped.values()];
@@ -569,7 +608,7 @@ function directionRank(direction: string): number {
   return direction === "return" ? 1 : 0;
 }
 
-async function insertRoute(
+async function insertDirection(
   tx: Tx,
   input: {
     driverId: string;
@@ -577,12 +616,91 @@ async function insertRoute(
     operatorName: string;
     seats: number;
     direction: "outbound" | "return";
-    draft: RouteDraft;
+    directionDraft: DirectionDraft;
     today: string;
     pins: NamedPin[];
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const resolved = await resolveStops(tx, input.draft.stops, input.pins);
+  const prepared: PreparedDeparture[] = [];
+  for (const draft of input.directionDraft.departures) {
+    const ready = await prepareDeparture(tx, draft, input.pins, input.today);
+    if (!ready.ok) {
+      return ready;
+    }
+    prepared.push(ready.departure);
+  }
+  const first = prepared[0];
+  if (!first) {
+    return { ok: false, error: "Adaugă cel puțin o plecare." };
+  }
+  const routeId = `route-${crypto.randomUUID()}`;
+  await tx`
+    INSERT INTO driver_routes (
+      id, driver_id, direction, weekdays, departs_at, price_ron, status, created_at
+    ) VALUES (
+      ${routeId}, ${input.driverId}, ${input.direction}, ${first.weekdays},
+      ${first.departsAt}, ${first.priceRon}, ${"pending"}, now()
+    )
+  `;
+  await insertRouteStops(tx, routeId, first.stops);
+  const tripRows: TripInsert[] = [];
+  for (let index = 0; index < prepared.length; index += 1) {
+    const departure = prepared[index];
+    if (!departure) {
+      continue;
+    }
+    const departureId = `departure-${crypto.randomUUID()}`;
+    await tx`
+      INSERT INTO driver_departures (
+        id, route_id, position, weekdays, departs_at, price_ron, created_at
+      ) VALUES (
+        ${departureId}, ${routeId}, ${index}, ${departure.weekdays},
+        ${departure.departsAt}, ${departure.priceRon}, now()
+      )
+    `;
+    await insertDepartureStops(tx, departureId, departure.stops);
+    for (const date of departure.dates) {
+      tripRows.push(
+        tripInsert({
+          date,
+          fromStopId: departure.fromStopId,
+          toStopId: departure.toStopId,
+          departsAt: departure.departsAt,
+          arrivesAt: departure.arrivesAt,
+          priceRon: departure.priceRon,
+          operatorId: input.operatorId,
+          operatorName: input.operatorName,
+          seats: input.seats,
+          driverId: input.driverId,
+          routeId,
+          departureId,
+          status: "pending",
+        }),
+      );
+    }
+  }
+  await insertTrips(tx, tripRows);
+  return { ok: true };
+}
+
+type PreparedDeparture = {
+  stops: ResolvedStop[];
+  weekdays: string;
+  departsAt: string;
+  arrivesAt: string;
+  priceRon: number;
+  fromStopId: StopId;
+  toStopId: StopId;
+  dates: string[];
+};
+
+async function prepareDeparture(
+  tx: Tx,
+  draft: RouteDraft,
+  pins: NamedPin[],
+  today: string,
+): Promise<{ ok: true; departure: PreparedDeparture } | { ok: false; error: string }> {
+  const resolved = await resolveStops(tx, draft.stops, pins);
   if (!resolved.ok) {
     return resolved;
   }
@@ -605,53 +723,30 @@ async function insertRoute(
     return { ok: false, error: OUTSIDE_CORRIDOR_ERROR };
   }
   const minutes = corridorDurationMinutes(fromStopId, toStopId);
-  const arrivesAt = minutes ? clockAfter(input.draft.departsAt, minutes) : null;
+  const arrivesAt = minutes ? clockAfter(draft.departsAt, minutes) : null;
   if (!arrivesAt) {
     return {
       ok: false,
       error: "Alege o oră de plecare mai devreme. Sosirea trebuie să rămână în aceeași zi.",
     };
   }
-  const dates = datesForWeekdays(input.draft.weekdays, input.today);
+  const dates = datesForWeekdays(draft.weekdays, today);
   if (dates.length === 0) {
     return { ok: false, error: "Alege cel puțin o zi." };
   }
-  const routeId = `route-${crypto.randomUUID()}`;
-  const weekdays = input.draft.weekdays.slice().sort((left, right) => left - right).join(",");
-  await tx`
-    INSERT INTO driver_routes (
-      id, driver_id, direction, weekdays, departs_at, price_ron, status, created_at
-    ) VALUES (
-      ${routeId}, ${input.driverId}, ${input.direction}, ${weekdays},
-      ${input.draft.departsAt}, ${input.draft.priceRon}, ${"pending"}, now()
-    )
-  `;
-  for (let position = 0; position < stops.length; position += 1) {
-    const stop = stops[position];
-    if (!stop) {
-      continue;
-    }
-    await tx`
-      INSERT INTO driver_route_stops (route_id, position, stop_id)
-      VALUES (${routeId}, ${position}, ${stop.id})
-    `;
-  }
-  for (const date of dates) {
-    await insertTrip(tx, {
-      date,
+  return {
+    ok: true,
+    departure: {
+      stops,
+      weekdays: draft.weekdays.slice().sort((left, right) => left - right).join(","),
+      departsAt: draft.departsAt,
+      arrivesAt,
+      priceRon: draft.priceRon,
       fromStopId,
       toStopId,
-      departsAt: input.draft.departsAt,
-      arrivesAt,
-      priceRon: input.draft.priceRon,
-      operatorId: input.operatorId,
-      operatorName: input.operatorName,
-      seats: input.seats,
-      driverId: input.driverId,
-      routeId,
-    });
-  }
-  return { ok: true };
+      dates,
+    },
+  };
 }
 
 async function resolveStops(
@@ -729,33 +824,257 @@ async function loadNamedPins(sql: SqlTag): Promise<NamedPin[]> {
   }));
 }
 
-async function insertTrip(
-  tx: Tx,
-  input: {
-    date: string;
-    fromStopId: StopId;
-    toStopId: StopId;
-    departsAt: string;
-    arrivesAt: string;
-    priceRon: number;
-    operatorId: string;
-    operatorName: string;
-    seats: number;
-    driverId: string;
-    routeId: string;
-  },
-): Promise<void> {
-  const id = `operator-${crypto.randomUUID()}`;
+type TripInsert = {
+  id: string;
+  label: typeof OPERATOR_LABEL;
+  day_offset: null;
+  service_date: string;
+  from_stop_id: StopId;
+  to_stop_id: StopId;
+  departs_at: string;
+  arrives_at: string;
+  price_ron: number;
+  operator_id: string;
+  operator_name: string;
+  seats_left: number;
+  location_url: null;
+  status: "pending" | "approved";
+  driver_id: string;
+  route_id: string;
+  departure_id: string;
+};
+
+function tripInsert(input: {
+  date: string;
+  fromStopId: StopId;
+  toStopId: StopId;
+  departsAt: string;
+  arrivesAt: string;
+  priceRon: number;
+  operatorId: string;
+  operatorName: string;
+  seats: number;
+  driverId: string;
+  routeId: string;
+  departureId: string;
+  status: "pending" | "approved";
+}): TripInsert {
+  return {
+    id: `operator-${crypto.randomUUID()}`,
+    label: OPERATOR_LABEL,
+    day_offset: null,
+    service_date: input.date,
+    from_stop_id: input.fromStopId,
+    to_stop_id: input.toStopId,
+    departs_at: input.departsAt,
+    arrives_at: input.arrivesAt,
+    price_ron: input.priceRon,
+    operator_id: input.operatorId,
+    operator_name: input.operatorName,
+    seats_left: input.seats,
+    location_url: null,
+    status: input.status,
+    driver_id: input.driverId,
+    route_id: input.routeId,
+    departure_id: input.departureId,
+  };
+}
+
+async function insertRouteStops(tx: Tx, routeId: string, stops: readonly ResolvedStop[]): Promise<void> {
+  if (stops.length === 0) {
+    return;
+  }
   await tx`
-    INSERT INTO trips (
-      id, label, day_offset, service_date, from_stop_id, to_stop_id,
-      departs_at, arrives_at, price_ron, operator_id, operator_name,
-      seats_left, location_url, status, driver_id, route_id
-    ) VALUES (
-      ${id}, ${OPERATOR_LABEL}, ${null}, ${input.date},
-      ${input.fromStopId}, ${input.toStopId}, ${input.departsAt}, ${input.arrivesAt},
-      ${input.priceRon}, ${input.operatorId}, ${input.operatorName}, ${input.seats},
-      ${null}, ${"pending"}, ${input.driverId}, ${input.routeId}
-    )
+    INSERT INTO driver_route_stops ${tx(
+      stops.map((stop, position) => ({ route_id: routeId, position, stop_id: stop.id })),
+      "route_id",
+      "position",
+      "stop_id",
+    )}
   `;
+}
+
+async function insertDepartureStops(
+  tx: Tx,
+  departureId: string,
+  stops: readonly ResolvedStop[],
+): Promise<void> {
+  if (stops.length === 0) {
+    return;
+  }
+  await tx`
+    INSERT INTO driver_departure_stops ${tx(
+      stops.map((stop, position) => ({ departure_id: departureId, position, stop_id: stop.id })),
+      "departure_id",
+      "position",
+      "stop_id",
+    )}
+  `;
+}
+
+/** One statement, so a 21-day direction with several departures stays inside the query timeout. */
+async function insertTrips(tx: Tx, rows: readonly TripInsert[]): Promise<void> {
+  if (rows.length === 0) {
+    return;
+  }
+  await tx`
+    INSERT INTO trips ${tx(rows, "id", "label", "day_offset", "service_date", "from_stop_id", "to_stop_id", "departs_at", "arrives_at", "price_ron", "operator_id", "operator_name", "seats_left", "location_url", "status", "driver_id", "route_id", "departure_id")}
+  `;
+}
+
+type HorizonRow = {
+  id: string;
+  route_id: string;
+  weekdays: string;
+  departs_at: string;
+  price_ron: number;
+  driver_id: string;
+  operator_name: string | null;
+  seats: number | null;
+  operator_id: string | null;
+  taken_dates: string[] | null;
+};
+
+const HORIZON_RECHECK_MS = 5 * 60 * 1000;
+
+function horizonThrottle(): Map<string, number> {
+  const scope = globalThis as typeof globalThis & { __drumBunHorizon?: Map<string, number> };
+  if (!scope.__drumBunHorizon) {
+    scope.__drumBunHorizon = new Map();
+  }
+  return scope.__drumBunHorizon;
+}
+
+/** Fill an approved direction out to 21 days when a rider searches and the series is short. */
+export async function extendShortDepartures(from: StopId, to: StopId, today: string): Promise<void> {
+  const fromCity = STOPS.find((stop) => stop.id === from)?.cityId;
+  const toCity = STOPS.find((stop) => stop.id === to)?.cityId;
+  if (!fromCity || !toCity || fromCity === toCity) {
+    return;
+  }
+  // A search runs this. Check each city pair at most every few minutes per process.
+  const throttle = horizonThrottle();
+  const pairKey = `${fromCity}:${toCity}:${today}`;
+  const lastRun = throttle.get(pairKey) ?? 0;
+  if (Date.now() - lastRun < HORIZON_RECHECK_MS) {
+    return;
+  }
+  throttle.set(pairKey, Date.now());
+  if (throttle.size > 200) {
+    for (const key of [...throttle.keys()].slice(0, 100)) {
+      throttle.delete(key);
+    }
+  }
+  await transaction(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-horizon:${fromCity}:${toCity}`}))`;
+    const rows = await tx<HorizonRow[]>`
+      SELECT
+        d.id,
+        d.route_id,
+        d.weekdays,
+        d.departs_at,
+        d.price_ron,
+        r.driver_id,
+        dv.name AS operator_name,
+        dv.seats,
+        dv.operator_id,
+        (
+          SELECT COALESCE(array_agg(t.service_date), '{}')
+          FROM trips t
+          WHERE t.label = ${OPERATOR_LABEL}
+            AND t.service_date IS NOT NULL
+            AND (
+              t.departure_id = d.id
+              OR (
+                t.departure_id IS NULL
+                AND t.route_id = d.route_id
+                AND t.departs_at = d.departs_at
+              )
+            )
+        ) AS taken_dates
+      FROM driver_departures d
+      JOIN driver_routes r ON r.id = d.route_id AND r.status = 'approved'
+      JOIN drivers dv ON dv.id = r.driver_id
+      JOIN LATERAL (
+        SELECT s.city_id
+        FROM driver_departure_stops ds
+        JOIN stops s ON s.id = ds.stop_id
+        WHERE ds.departure_id = d.id
+        ORDER BY ds.position ASC
+        LIMIT 1
+      ) origin ON true
+      JOIN LATERAL (
+        SELECT s.city_id
+        FROM driver_departure_stops ds
+        JOIN stops s ON s.id = ds.stop_id
+        WHERE ds.departure_id = d.id
+        ORDER BY ds.position DESC
+        LIMIT 1
+      ) dest ON true
+      WHERE origin.city_id = ${fromCity}
+        AND dest.city_id = ${toCity}
+    `;
+    const rowsToAdd: TripInsert[] = [];
+    for (const row of rows) {
+      const seats = row.seats;
+      if (
+        seats === null ||
+        !Number.isInteger(seats) ||
+        !row.operator_id ||
+        !row.operator_name
+      ) {
+        continue;
+      }
+      const minutes = corridorDurationMinutes(from, to);
+      const arrivesAt = minutes ? clockAfter(row.departs_at, minutes) : null;
+      if (!arrivesAt) {
+        continue;
+      }
+      const weekdays = row.weekdays
+        .split(",")
+        .map((day) => Number(day))
+        .filter((day) => Number.isInteger(day) && day >= 1 && day <= 7);
+      const taken = takenDateSet(row.taken_dates);
+      for (const date of datesForWeekdays(weekdays, today)) {
+        if (taken.has(date)) {
+          continue;
+        }
+        rowsToAdd.push(
+          tripInsert({
+            date,
+            fromStopId: from,
+            toStopId: to,
+            departsAt: row.departs_at,
+            arrivesAt,
+            priceRon: row.price_ron,
+            operatorId: row.operator_id,
+            operatorName: row.operator_name,
+            seats,
+            driverId: row.driver_id,
+            routeId: row.route_id,
+            departureId: row.id,
+            status: "approved",
+          }),
+        );
+        taken.add(date);
+      }
+    }
+    await insertTrips(tx, rowsToAdd);
+  });
+}
+
+function takenDateSet(value: string[] | string | null): Set<string> {
+  if (Array.isArray(value)) {
+    return new Set(value);
+  }
+  if (typeof value !== "string" || value.length === 0) {
+    return new Set();
+  }
+  return new Set(
+    value
+      .replace(/[{}]/g, "")
+      .split(",")
+      .map((item) => item.replaceAll('"', "").trim())
+      .filter((item) => item.length > 0),
+  );
 }

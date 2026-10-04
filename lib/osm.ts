@@ -1,0 +1,600 @@
+import { STOPS } from "@/lib/catalog-shared";
+import { isCityId, type CityId } from "@/lib/corridor";
+import { query } from "@/lib/db";
+import { cityForPin } from "@/lib/stop-place";
+import { findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
+import { isLatitude, isLongitude } from "@/lib/phone-position";
+import { locateOnPath, pathBounds, type LatLng } from "@/lib/route-line";
+
+export const OSM_USER_AGENT = "DrumBun/0.1 (+https://drum-bun-swart.vercel.app)";
+
+export const STATIONS_NOTICE =
+  "Nu am putut încărca stațiile. Poți adăuga oprirea după nume și pin.";
+export const ROADS_NOTICE =
+  "Nu am putut încărca drumurile. Poți adăuga opririle după nume și pin.";
+export const PLACES_NOTICE =
+  "Nu am găsit localități pe acest drum. Poți adăuga opririle după nume și pin.";
+
+const TIMEOUT_MS = 8_000;
+const CACHE_MS = 7 * 24 * 60 * 60 * 1000;
+const PACE_MS = 1_000;
+const PLACE_METERS = 1_500;
+const TERMINAL_SKIP_METERS = 400;
+const MAX_PLACES = 12;
+const MAX_STATIONS = 30;
+
+const CITY_BOX: Record<CityId, { south: number; west: number; north: number; east: number }> = {
+  bucharest: { south: 44.34, west: 25.96, north: 44.54, east: 26.23 },
+  ploiesti: { south: 44.88, west: 25.94, north: 45.02, east: 26.14 },
+  sinaia: { south: 45.32, west: 25.53, north: 45.37, east: 25.58 },
+};
+
+export type StationChoice = {
+  name: string;
+  latitude: number | null;
+  longitude: number | null;
+  stopId: string | null;
+};
+
+export type RoadPlace = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
+export type RoadChoice = {
+  id: string;
+  title: string;
+  detail: string;
+  places: RoadPlace[];
+};
+
+type OsmPoint = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
+type OsmState = {
+  memory: Map<string, { at: number; payload: unknown }>;
+  tails: Map<string, Promise<void>>;
+};
+
+function osmState(): OsmState {
+  const scope = globalThis as typeof globalThis & { __drumBunOsm?: OsmState };
+  if (!scope.__drumBunOsm) {
+    scope.__drumBunOsm = { memory: new Map(), tails: new Map() };
+  }
+  return scope.__drumBunOsm;
+}
+
+export async function loadCityStations(cityId: string): Promise<{
+  stations: StationChoice[];
+  notice: string | null;
+}> {
+  if (!isCityId(cityId)) {
+    return { stations: [], notice: STATIONS_NOTICE };
+  }
+  const stored = await readDbStations(cityId);
+  let remote: OsmPoint[] = [];
+  let notice: string | null = null;
+  try {
+    remote = await osmStations(cityId);
+    if (remote.length === 0) {
+      notice = STATIONS_NOTICE;
+    }
+  } catch {
+    console.error("[osm] stations failed");
+    notice = STATIONS_NOTICE;
+  }
+  const stations = mergeStations(stored, remote).slice(0, MAX_STATIONS);
+  if (stations.length === 0) {
+    notice = STATIONS_NOTICE;
+  }
+  return { stations, notice };
+}
+
+export async function loadRoadOptions(input: {
+  startLatitude: number;
+  startLongitude: number;
+  endLatitude: number;
+  endLongitude: number;
+}): Promise<{ roads: RoadChoice[]; notice: string | null } | { error: string }> {
+  const start = pin(input.startLatitude, input.startLongitude);
+  const end = pin(input.endLatitude, input.endLongitude);
+  if (!start || !end || !cityForPin(start.latitude, start.longitude) || !cityForPin(end.latitude, end.longitude)) {
+    return { error: "Alege un loc pe coridorul București – Ploiești – Sinaia." };
+  }
+  const key = routeCacheKey(start, end);
+  const cached = await readCached(key, isRoadList);
+  if (cached) {
+    return { roads: cached, notice: cached.some((road) => road.places.length > 0) ? null : PLACES_NOTICE };
+  }
+  let lines: DrawnRoad[] = [];
+  try {
+    lines = await driveRoutes(start, end);
+  } catch {
+    console.error("[osm] roads failed");
+    return { roads: [], notice: ROADS_NOTICE };
+  }
+  if (lines.length === 0) {
+    return { roads: [], notice: ROADS_NOTICE };
+  }
+  let places: OsmPoint[] = [];
+  let placesFailed = false;
+  try {
+    places = await placesNear(lines.map((line) => line.path));
+  } catch {
+    console.error("[osm] places failed");
+    placesFailed = true;
+  }
+  const roads = lines.slice(0, 3).map((line, index) => toRoadChoice(line, index, places, start, end));
+  // An empty village list is more likely a busy Overpass than a road with no villages. Do not keep it for 7 days.
+  if (!placesFailed && roads.some((road) => road.places.length > 0)) {
+    await writeCache(key, roads);
+  }
+  const notice = placesFailed || roads.every((road) => road.places.length === 0) ? PLACES_NOTICE : null;
+  return { roads, notice };
+}
+
+async function osmStations(cityId: CityId): Promise<OsmPoint[]> {
+  const key = `stations:${cityId}`;
+  const cached = await readCached(key, isPointList);
+  if (cached && cached.length > 0) {
+    return cached;
+  }
+  const box = CITY_BOX[cityId];
+  const queryText = `[out:json][timeout:7];(node["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east});way["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east}););out center tags;`;
+  const body = await overpass(queryText);
+  const points = overpassPoints(body).filter((point) => cityForPin(point.latitude, point.longitude));
+  if (points.length > 0) {
+    await writeCache(key, points);
+  }
+  return points;
+}
+
+async function placesNear(paths: LatLng[][]): Promise<OsmPoint[]> {
+  const bounds = pathBounds(paths, 0.03);
+  if (!bounds) {
+    return [];
+  }
+  const queryText = `[out:json][timeout:7];node["place"~"^(village|town)$"](${bounds.south},${bounds.west},${bounds.north},${bounds.east});out body;`;
+  return overpassPoints(await overpass(queryText));
+}
+
+type DrawnRoad = {
+  path: LatLng[];
+  km: number;
+  minutes: number;
+  label: string | null;
+};
+
+async function driveRoutes(start: LatLng, end: LatLng): Promise<DrawnRoad[]> {
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/` +
+    `${start.longitude},${start.latitude};${end.longitude},${end.latitude}` +
+    `?alternatives=true&overview=full&geometries=geojson&steps=true`;
+  const body = await getJson("osrm", url);
+  if (!isRecord(body) || !Array.isArray(body.routes)) {
+    return [];
+  }
+  const roads: DrawnRoad[] = [];
+  for (const route of body.routes) {
+    const drawn = readRoute(route);
+    if (drawn) {
+      roads.push(drawn);
+    }
+    if (roads.length === 3) {
+      break;
+    }
+  }
+  return roads;
+}
+
+function readRoute(value: unknown): DrawnRoad | null {
+  if (!isRecord(value) || typeof value.distance !== "number" || typeof value.duration !== "number") {
+    return null;
+  }
+  const geometry = value.geometry;
+  if (!isRecord(geometry) || !Array.isArray(geometry.coordinates)) {
+    return null;
+  }
+  const path: LatLng[] = [];
+  for (const pair of geometry.coordinates) {
+    if (!Array.isArray(pair) || pair.length < 2) {
+      continue;
+    }
+    const longitude = pair[0];
+    const latitude = pair[1];
+    if (typeof latitude !== "number" || typeof longitude !== "number") {
+      continue;
+    }
+    if (!isLatitude(latitude) || !isLongitude(longitude)) {
+      continue;
+    }
+    path.push({ latitude, longitude });
+  }
+  if (path.length < 2) {
+    return null;
+  }
+  return {
+    path,
+    km: Math.max(1, Math.round(value.distance / 1000)),
+    minutes: Math.max(1, Math.round(value.duration / 60)),
+    label: dominantLabel(value.legs),
+  };
+}
+
+function dominantLabel(legs: unknown): string | null {
+  if (!Array.isArray(legs)) {
+    return null;
+  }
+  let best: { label: string; distance: number } | null = null;
+  for (const leg of legs) {
+    if (!isRecord(leg) || !Array.isArray(leg.steps)) {
+      continue;
+    }
+    for (const step of leg.steps) {
+      if (!isRecord(step)) {
+        continue;
+      }
+      const label = stepLabel(step);
+      const distance = typeof step.distance === "number" ? step.distance : 0;
+      if (!label || distance < 500) {
+        continue;
+      }
+      if (!best || distance > best.distance) {
+        best = { label, distance };
+      }
+    }
+  }
+  return best?.label ?? null;
+}
+
+function stepLabel(step: Record<string, unknown>): string | null {
+  if (typeof step.ref === "string") {
+    const ref = step.ref.split(";")[0]?.trim() ?? "";
+    if (ref.length >= 2 && ref.length <= 12) {
+      return ref;
+    }
+  }
+  if (typeof step.name === "string") {
+    const name = step.name.trim();
+    if (name.length >= 2 && name.length <= 40) {
+      return name;
+    }
+  }
+  return null;
+}
+
+function toRoadChoice(
+  line: DrawnRoad,
+  index: number,
+  places: readonly OsmPoint[],
+  start: LatLng,
+  end: LatLng,
+): RoadChoice {
+  const ranked: { place: RoadPlace; along: number; distance: number }[] = [];
+  const seen = new Set<string>();
+  for (const place of places) {
+    const nameKey = normalizeStopName(place.name);
+    if (!nameKey || seen.has(nameKey)) {
+      continue;
+    }
+    if (distanceMetersSafe(place, start) <= TERMINAL_SKIP_METERS || distanceMetersSafe(place, end) <= TERMINAL_SKIP_METERS) {
+      continue;
+    }
+    const located = locateOnPath(place, line.path);
+    if (located.distance > PLACE_METERS) {
+      continue;
+    }
+    seen.add(nameKey);
+    ranked.push({
+      place: { name: place.name, latitude: place.latitude, longitude: place.longitude },
+      along: located.along,
+      distance: located.distance,
+    });
+  }
+  ranked.sort((left, right) => left.along - right.along || left.distance - right.distance);
+  const title = line.label ? `Drumul ${index + 1} · ${line.label}` : `Drumul ${index + 1}`;
+  return {
+    id: `road-${index}`,
+    title,
+    detail: formatTravel(line.km, line.minutes),
+    places: ranked.slice(0, MAX_PLACES).map((item) => item.place),
+  };
+}
+
+function formatTravel(km: number, minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  const time = hours > 0 ? (mins > 0 ? `${hours} h ${mins} min` : `${hours} h`) : `${mins} min`;
+  return `${km} km · ${time}`;
+}
+
+function distanceMetersSafe(from: LatLng, to: LatLng): number {
+  return locateOnPath(from, [to]).distance;
+}
+
+async function readDbStations(cityId: CityId): Promise<StationChoice[]> {
+  const rows = await query(
+    (sql) => sql<{ id: string; name: string; latitude: number | null; longitude: number | null }[]>`
+      SELECT s.id, s.name, s.latitude, s.longitude
+      FROM stops s
+      WHERE s.city_id = ${cityId}
+        AND (
+          s.id IN ${sql(STOPS.map((stop) => stop.id))}
+          OR EXISTS (
+            SELECT 1 FROM driver_departure_stops ds
+            WHERE ds.stop_id = s.id
+              AND (
+                ds.position = 0
+                OR ds.position = (
+                  SELECT max(x.position) FROM driver_departure_stops x WHERE x.departure_id = ds.departure_id
+                )
+              )
+          )
+        )
+      ORDER BY s.name
+      LIMIT 40
+    `,
+  );
+  return rows.map((row) => ({
+    name: row.name,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    stopId: row.id,
+  }));
+}
+
+function mergeStations(stored: readonly StationChoice[], remote: readonly OsmPoint[]): StationChoice[] {
+  const merged = [...stored];
+  const pins: NamedPin[] = stored.map((station) => ({
+    id: station.stopId ?? station.name,
+    name: station.name,
+    nameKey: normalizeStopName(station.name),
+    latitude: station.latitude,
+    longitude: station.longitude,
+  }));
+  for (const point of remote) {
+    const same = findSameStop(pins, {
+      nameKey: normalizeStopName(point.name),
+      latitude: point.latitude,
+      longitude: point.longitude,
+    });
+    if (same) {
+      continue;
+    }
+    merged.push({
+      name: point.name,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      stopId: null,
+    });
+    pins.push({
+      id: point.name,
+      name: point.name,
+      nameKey: normalizeStopName(point.name),
+      latitude: point.latitude,
+      longitude: point.longitude,
+    });
+  }
+  return merged.sort((left, right) => left.name.localeCompare(right.name, "ro"));
+}
+
+function overpassPoints(body: unknown): OsmPoint[] {
+  if (!isRecord(body) || !Array.isArray(body.elements)) {
+    return [];
+  }
+  const points: OsmPoint[] = [];
+  const seen = new Set<string>();
+  for (const element of body.elements) {
+    const point = readElement(element);
+    if (!point) {
+      continue;
+    }
+    const key = normalizeStopName(point.name);
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    points.push(point);
+  }
+  return points;
+}
+
+function readElement(value: unknown): OsmPoint | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const tags = isRecord(value.tags) ? value.tags : null;
+  const rawName = tags && (typeof tags["name:ro"] === "string" ? tags["name:ro"] : tags.name);
+  const name = typeof rawName === "string" ? rawName.trim().replace(/\s+/g, " ") : "";
+  if (name.length < 2 || name.length > 60) {
+    return null;
+  }
+  const center = isRecord(value.center) ? value.center : null;
+  const latitude = typeof value.lat === "number" ? value.lat : center && typeof center.lat === "number" ? center.lat : null;
+  const longitude = typeof value.lon === "number" ? value.lon : center && typeof center.lon === "number" ? center.lon : null;
+  if (latitude === null || longitude === null || !isLatitude(latitude) || !isLongitude(longitude)) {
+    return null;
+  }
+  return { name, latitude, longitude };
+}
+
+// The main public instance first. One retry on a second public instance when the first is busy or slow.
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+] as const;
+
+async function overpass(queryText: string): Promise<unknown> {
+  let lastError: unknown = null;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      return await overpassAt(endpoint, queryText);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("overpass");
+}
+
+async function overpassAt(endpoint: string, queryText: string): Promise<unknown> {
+  return withPace("overpass", async () => {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "User-Agent": OSM_USER_AGENT,
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      },
+      body: `data=${encodeURIComponent(queryText)}`,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error("overpass");
+    }
+    return response.json() as Promise<unknown>;
+  });
+}
+
+async function getJson(service: string, url: string): Promise<unknown> {
+  return withPace(service, async () => {
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": OSM_USER_AGENT,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(service);
+    }
+    return response.json() as Promise<unknown>;
+  });
+}
+
+function withPace<T>(service: string, run: () => Promise<T>): Promise<T> {
+  const state = osmState();
+  const previous = state.tails.get(service) ?? Promise.resolve();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  state.tails.set(service, gate);
+  return previous.then(async () => {
+    const lastKey = `last:${service}`;
+    const last = state.memory.get(lastKey)?.at ?? 0;
+    const wait = last + PACE_MS - Date.now();
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    state.memory.set(lastKey, { at: Date.now(), payload: null });
+    try {
+      return await run();
+    } finally {
+      release();
+    }
+  });
+}
+
+async function readCached<T>(key: string, parse: (value: unknown) => T | null): Promise<T | null> {
+  const memory = osmState().memory.get(key);
+  if (memory && Date.now() - memory.at < CACHE_MS) {
+    const parsed = parse(memory.payload);
+    if (parsed) {
+      return parsed;
+    }
+  }
+  try {
+    const rows = await query(
+      (sql) => sql<{ payload: unknown }[]>`
+        SELECT payload
+        FROM osm_cache
+        WHERE cache_key = ${key}
+          AND fetched_at > now() - interval '7 days'
+      `,
+    );
+    const parsed = rows[0] ? parse(rows[0].payload) : null;
+    if (parsed) {
+      osmState().memory.set(key, { at: Date.now(), payload: parsed });
+    }
+    return parsed;
+  } catch {
+    console.error("[osm] cache read failed");
+    return null;
+  }
+}
+
+const MAX_MEMORY_ENTRIES = 300;
+
+async function writeCache(key: string, payload: OsmPoint[] | RoadChoice[]): Promise<void> {
+  const memory = osmState().memory;
+  if (memory.size >= MAX_MEMORY_ENTRIES) {
+    for (const old of [...memory.keys()].filter((name) => !name.startsWith("last:")).slice(0, 100)) {
+      memory.delete(old);
+    }
+  }
+  memory.set(key, { at: Date.now(), payload });
+  try {
+    await query(
+      (sql) => sql`
+        INSERT INTO osm_cache (cache_key, payload, fetched_at)
+        VALUES (${key}, ${sql.json(payload)}, now())
+        ON CONFLICT (cache_key) DO UPDATE
+        SET payload = EXCLUDED.payload, fetched_at = now()
+      `,
+    );
+  } catch {
+    console.error("[osm] cache write failed");
+  }
+}
+
+function routeCacheKey(start: LatLng, end: LatLng): string {
+  const part = (point: LatLng) => `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`;
+  return `route:${part(start)}:${part(end)}`;
+}
+
+function pin(latitude: number, longitude: number): LatLng | null {
+  if (!isLatitude(latitude) || !isLongitude(longitude)) {
+    return null;
+  }
+  return { latitude, longitude };
+}
+
+function isPointList(value: unknown): OsmPoint[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const points: OsmPoint[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.name !== "string" || typeof item.latitude !== "number" || typeof item.longitude !== "number") {
+      return null;
+    }
+    points.push({ name: item.name, latitude: item.latitude, longitude: item.longitude });
+  }
+  return points;
+}
+
+function isRoadList(value: unknown): RoadChoice[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const roads: RoadChoice[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.title !== "string" || typeof item.detail !== "string") {
+      return null;
+    }
+    const places = isPointList(item.places);
+    if (!places) {
+      return null;
+    }
+    roads.push({ id: item.id, title: item.title, detail: item.detail, places });
+  }
+  return roads;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

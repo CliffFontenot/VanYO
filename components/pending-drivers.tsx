@@ -27,11 +27,18 @@ export function PendingDrivers({ drivers }: { drivers: PendingDriverView[] }) {
               <ul className="mt-3 flex flex-col gap-3">
                 {driver.routes.map((route) => (
                   <li key={route.id} className="rounded-2xl border border-line bg-paper p-3">
-                    <p className="text-sm font-semibold">
-                      {route.directionLabel} · {route.departsAt} · {formatRon(route.priceRon)}
-                    </p>
-                    <p className="mt-1 text-sm">{route.stopNames.join(" → ")}</p>
-                    <p className="mt-1 text-sm text-muted">{route.weekdaysLabel}</p>
+                    <p className="text-sm font-semibold">{route.directionLabel}</p>
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {route.departures.map((departure) => (
+                        <li key={departure.id}>
+                          <p className="text-sm font-semibold">
+                            {departure.departsAt} · {formatRon(departure.priceRon)}
+                          </p>
+                          <p className="mt-1 text-sm">{departure.stopNames.join(" → ")}</p>
+                          <p className="mt-1 text-sm text-muted">{departure.weekdaysLabel}</p>
+                        </li>
+                      ))}
+                    </ul>
                     <RouteDecision routeId={route.id} />
                   </li>
                 ))}

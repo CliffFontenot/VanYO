@@ -21,8 +21,8 @@ import {
   cleanDriverName,
   cleanPlate,
   cleanSeats,
-  parseOptionalReturn,
-  parseRouteDraft,
+  parseDirectionDraft,
+  parseOptionalDirection,
 } from "@/lib/onboarding";
 
 export type OnboardingOk = { ok: true };
@@ -108,16 +108,16 @@ export async function saveDriverRoute(input: {
   if (!driver.ok) {
     return driver;
   }
-  const outbound = parseRouteDraft(input.outbound);
+  const outbound = parseDirectionDraft(input.outbound);
   if (!outbound.ok) {
     return outbound;
   }
-  const back = parseOptionalReturn(input.returnRoute);
+  const back = parseOptionalDirection(input.returnRoute);
   if (!back.ok) {
     return back;
   }
   try {
-    const saved = await saveDriverRoutes(driver.id, outbound.route, back.route);
+    const saved = await saveDriverRoutes(driver.id, outbound.direction, back.direction);
     if (saved.ok) {
       revalidatePath("/admin");
     }

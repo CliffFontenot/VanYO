@@ -11,6 +11,7 @@ import {
   type Trip,
 } from "@/lib/catalog";
 import { query } from "@/lib/db";
+import { extendShortDepartures } from "@/lib/drivers";
 import { isIsoDate, minutesBetween, todayInBucharest } from "@/lib/format";
 import { readLocationMap } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
@@ -34,6 +35,7 @@ export type OperatorTripRecord = {
   locationUrl: string | null;
   status: string | null;
   routeId: string | null;
+  departureId: string | null;
 };
 
 export type NewOperatorTrip = {
@@ -61,6 +63,7 @@ type OperatorRow = {
   location_url: string | null;
   status: string | null;
   route_id: string | null;
+  departure_id: string | null;
 };
 
 // Read from Postgres on each request so a saved departure shows up without a restart.
@@ -71,7 +74,9 @@ export async function listCatalogTrips(today = todayInBucharest()): Promise<Trip
     readOperatorTrips(),
     readLocationMap(),
   ]);
-  const listed = await withItineraries(operatorTrips.map((record) => ({ trip: toTrip(record), routeId: record.routeId })));
+  const listed = await withItineraries(
+    operatorTrips.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
+  );
   const trips = [...sampleTrips, ...listed]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
@@ -85,6 +90,11 @@ export async function searchDepartures(
   today = todayInBucharest(),
 ): Promise<Trip[]> {
   await connection();
+  try {
+    await extendShortDepartures(from, to, today);
+  } catch {
+    console.error("[horizon] could not extend departures");
+  }
   const [sampleTrips, operatorTrips, locations] = await Promise.all([
     searchTrips(from, to, date, today),
     readOperatorTrips(),
@@ -93,7 +103,9 @@ export async function searchDepartures(
   const matched = operatorTrips.filter(
     (trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date,
   );
-  const added = await withItineraries(matched.map((record) => ({ trip: toTrip(record), routeId: record.routeId })));
+  const added = await withItineraries(
+    matched.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
+  );
   const trips = [...sampleTrips, ...added]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
@@ -145,7 +157,7 @@ async function readRawDeparture(
   if (!record || (!includeUnlisted && !isListedStatus(record.status))) {
     return undefined;
   }
-  const [trip] = await withItineraries([{ trip: toTrip(record), routeId: record.routeId }]);
+  const [trip] = await withItineraries([{ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId }]);
   return trip;
 }
 
@@ -175,6 +187,7 @@ export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {
     locationUrl: input.locationUrl ?? null,
     status: null,
     routeId: null,
+    departureId: null,
   };
 
   await query(
@@ -277,7 +290,7 @@ async function readOperatorTrips(): Promise<OperatorTripRecord[]> {
     (sql) => sql<OperatorRow[]>`
       SELECT
         id, service_date, from_stop_id, to_stop_id, departs_at, arrives_at,
-        price_ron, operator_name, seats_left, location_url, status, route_id
+        price_ron, operator_name, seats_left, location_url, status, route_id, departure_id
       FROM trips
       WHERE label = ${OPERATOR_LABEL}
         AND (status IS NULL OR status = 'approved')
@@ -304,7 +317,12 @@ async function readOperatorTrips(): Promise<OperatorTripRecord[]> {
       continue;
     }
     seen.add(record.id);
-    trips.push({ ...record, status: listedStatus(row.status), routeId: row.route_id });
+    trips.push({
+      ...record,
+      status: listedStatus(row.status),
+      routeId: row.route_id,
+      departureId: row.departure_id,
+    });
   }
   return trips;
 }
@@ -314,7 +332,7 @@ async function readOperatorTripById(id: string): Promise<OperatorTripRecord | nu
     (sql) => sql<OperatorRow[]>`
       SELECT
         id, service_date, from_stop_id, to_stop_id, departs_at, arrives_at,
-        price_ron, operator_name, seats_left, location_url, status, route_id
+        price_ron, operator_name, seats_left, location_url, status, route_id, departure_id
       FROM trips
       WHERE id = ${id} AND label = ${OPERATOR_LABEL}
     `,
@@ -339,7 +357,7 @@ async function readOperatorTripById(id: string): Promise<OperatorTripRecord | nu
   if (!record) {
     return null;
   }
-  return { ...record, status: listedStatus(row.status), routeId: row.route_id };
+  return { ...record, status: listedStatus(row.status), routeId: row.route_id, departureId: row.departure_id };
 }
 
 function listedStatus(status: string | null): string | null {
@@ -360,27 +378,46 @@ function listingStatus(status: string | null): Trip["listingStatus"] {
   return "public";
 }
 
-async function withItineraries(entries: { trip: Trip; routeId: string | null }[]): Promise<Trip[]> {
-  const ids = entries.flatMap((entry) => (entry.routeId ? [entry.routeId] : []));
+async function withItineraries(
+  entries: { trip: Trip; routeId: string | null; departureId: string | null }[],
+): Promise<Trip[]> {
+  const departureIds = entries.flatMap((entry) => (entry.departureId ? [entry.departureId] : []));
+  const routeIds = entries.flatMap((entry) => (!entry.departureId && entry.routeId ? [entry.routeId] : []));
   const grouped = new Map<string, { id: string; name: string }[]>();
-  if (ids.length > 0) {
+  if (departureIds.length > 0) {
     const rows = await query(
-      (sql) => sql<{ route_id: string; stop_id: string; name: string }[]>`
-        SELECT rs.route_id, rs.stop_id, s.name
+      (sql) => sql<{ owner_id: string; stop_id: string; name: string }[]>`
+        SELECT ds.departure_id AS owner_id, ds.stop_id, s.name
+        FROM driver_departure_stops ds
+        JOIN stops s ON s.id = ds.stop_id
+        WHERE ds.departure_id IN ${sql(departureIds)}
+        ORDER BY ds.departure_id, ds.position
+      `,
+    );
+    for (const row of rows) {
+      const list = grouped.get(row.owner_id) ?? [];
+      list.push({ id: row.stop_id, name: row.name });
+      grouped.set(row.owner_id, list);
+    }
+  }
+  if (routeIds.length > 0) {
+    const rows = await query(
+      (sql) => sql<{ owner_id: string; stop_id: string; name: string }[]>`
+        SELECT rs.route_id AS owner_id, rs.stop_id, s.name
         FROM driver_route_stops rs
         JOIN stops s ON s.id = rs.stop_id
-        WHERE rs.route_id IN ${sql(ids)}
+        WHERE rs.route_id IN ${sql(routeIds)}
         ORDER BY rs.route_id, rs.position
       `,
     );
     for (const row of rows) {
-      const list = grouped.get(row.route_id) ?? [];
+      const list = grouped.get(row.owner_id) ?? [];
       list.push({ id: row.stop_id, name: row.name });
-      grouped.set(row.route_id, list);
+      grouped.set(row.owner_id, list);
     }
   }
-  return entries.map(({ trip, routeId }) => {
-    const itinerary = routeId ? (grouped.get(routeId) ?? null) : null;
+  return entries.map(({ trip, routeId, departureId }) => {
+    const itinerary = (departureId ? grouped.get(departureId) : null) ?? (routeId ? grouped.get(routeId) : null) ?? null;
     if (!itinerary || itinerary.length < 2) {
       return trip;
     }
@@ -467,6 +504,7 @@ function parseOperatorTrip(value: unknown): OperatorTripRecord | null {
     locationUrl: storedLocationUrl(locationUrl),
     status: null,
     routeId: null,
+    departureId: null,
   };
 }
 

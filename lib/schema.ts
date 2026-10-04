@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type postgres from "postgres";
 import { CORRIDOR_STOP_PINS } from "@/lib/ocazie";
 import { normalizeStopName } from "@/lib/stop-name";
@@ -201,6 +203,9 @@ const RELATIONS = STATEMENTS.map((statement) => /IF NOT EXISTS (\w+)/.exec(state
   (name): name is string => Boolean(name),
 );
 
+/** New tables live in sql/departures.sql and run once. A later boot only reads this id. */
+const DEPARTURES_MIGRATION_ID = "departures-v1";
+
 export async function ensureSchema(sql: Sql): Promise<void> {
   // Every cold start runs this. Skip the DDL (CREATE INDEX takes a table lock) when all exist.
   const [found] = await sql<{ n: number }[]>`
@@ -219,7 +224,66 @@ export async function ensureSchema(sql: Sql): Promise<void> {
       await sql.unsafe(statement);
     }
   }
+  await applyDeparturesMigration(sql);
   await backfillCorridorStopPins(sql);
+}
+
+/**
+ * Create departure tables and copy existing routes once.
+ * The catalog check is a read. The file's DDL does not run again after the marker row exists.
+ */
+async function applyDeparturesMigration(sql: Sql): Promise<void> {
+  if (await departuresMigrationApplied(sql)) {
+    return;
+  }
+  const source = readFileSync(join(process.cwd(), "sql", "departures.sql"), "utf8");
+  const statements = sqlStatements(source);
+  await sql.begin(async (tx) => {
+    // Two cold starts (Mac and Vercel, or two lambdas) may race here. One waits, then sees the marker.
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-migration:${DEPARTURES_MIGRATION_ID}`}))`;
+    if (await departuresMigrationApplied(tx as unknown as Sql)) {
+      return;
+    }
+    // ALTER TABLE trips needs a short exclusive lock. Give up instead of queueing every reader behind it.
+    await tx.unsafe("SET LOCAL lock_timeout = '5s'");
+    for (const statement of statements) {
+      await tx.unsafe(statement);
+    }
+    await tx`
+      INSERT INTO schema_migrations (id, applied_at)
+      VALUES (${DEPARTURES_MIGRATION_ID}, now())
+      ON CONFLICT (id) DO NOTHING
+    `;
+  });
+}
+
+async function departuresMigrationApplied(sql: Sql): Promise<boolean> {
+  const [rel] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n
+    FROM pg_class c
+    JOIN pg_namespace ns ON ns.oid = c.relnamespace
+    WHERE ns.nspname = current_schema() AND c.relname = 'schema_migrations'
+  `;
+  if (!rel || rel.n === 0) {
+    return false;
+  }
+  const [row] = await sql<{ id: string }[]>`
+    SELECT id FROM schema_migrations WHERE id = ${DEPARTURES_MIGRATION_ID}
+  `;
+  return Boolean(row);
+}
+
+function sqlStatements(source: string): string[] {
+  return source
+    .split(";")
+    .map((part) =>
+      part
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("--"))
+        .join("\n")
+        .trim(),
+    )
+    .filter((statement) => statement.length > 0);
 }
 
 /** ALTER TABLE locks the table even when the column exists, so check the catalog first. */

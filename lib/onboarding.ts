@@ -1,4 +1,3 @@
-import { SAMPLE_WINDOW_DAYS } from "@/lib/catalog-shared";
 import { addDays, isoWeekday } from "@/lib/format";
 import { isLatitude, isLongitude } from "@/lib/phone-position";
 import { cleanStopName } from "@/lib/stop-name";
@@ -15,7 +14,11 @@ export const WEEKDAYS = [
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STOP_ID_PATTERN = /^[a-z0-9-]{1,80}$/;
-const MAX_STOPS = 8;
+
+/** Driver trips are generated this many days ahead. SAMPLE trips stay on their own window. */
+export const OPERATOR_WINDOW_DAYS = 21;
+export const MAX_STOPS = 16;
+export const MAX_DEPARTURES = 6;
 
 export const PHONE_ERROR = "Scrie un număr de telefon din România.";
 export const PHONE_LIMIT_ERROR = "Poți cere cel mult 3 coduri în 15 minute pentru acest număr.";
@@ -37,6 +40,11 @@ export type RouteDraft = {
   weekdays: number[];
   departsAt: string;
   priceRon: number;
+};
+
+/** One direction (dus or întors) can hold several departures. */
+export type DirectionDraft = {
+  departures: RouteDraft[];
 };
 
 export function cleanDriverName(value: string): string | null {
@@ -74,11 +82,11 @@ export function formatWeekdays(days: readonly number[]): string {
     .join(", ");
 }
 
-/** One date per chosen weekday inside the same 7-day window as the SAMPLE trips. */
+/** One date per chosen weekday inside the operator horizon (21 days from today). */
 export function datesForWeekdays(weekdays: readonly number[], today: string): string[] {
   const wanted = new Set(weekdays);
   const dates: string[] = [];
-  for (let offset = 0; offset < SAMPLE_WINDOW_DAYS; offset += 1) {
+  for (let offset = 0; offset < OPERATOR_WINDOW_DAYS; offset += 1) {
     const date = addDays(today, offset);
     if (wanted.has(isoWeekday(date))) {
       dates.push(date);
@@ -110,13 +118,33 @@ export function parseRouteDraft(value: unknown): { ok: true; route: RouteDraft }
   return { ok: true, route: { stops, weekdays, departsAt, priceRon } };
 }
 
-export function parseOptionalReturn(
+export function parseDirectionDraft(
   value: unknown,
-): { ok: true; route: RouteDraft | null } | { ok: false; error: string } {
-  if (value === null) {
-    return { ok: true, route: null };
+): { ok: true; direction: DirectionDraft } | { ok: false; error: string } {
+  if (!isRecord(value) || !Array.isArray(value.departures)) {
+    return { ok: false, error: "Adaugă cel puțin o plecare." };
   }
-  return parseRouteDraft(value);
+  if (value.departures.length < 1 || value.departures.length > MAX_DEPARTURES) {
+    return { ok: false, error: "Adaugă cel puțin o plecare." };
+  }
+  const departures: RouteDraft[] = [];
+  for (const item of value.departures) {
+    const parsed = parseRouteDraft(item);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    departures.push(parsed.route);
+  }
+  return { ok: true, direction: { departures } };
+}
+
+export function parseOptionalDirection(
+  value: unknown,
+): { ok: true; direction: DirectionDraft | null } | { ok: false; error: string } {
+  if (value === null) {
+    return { ok: true, direction: null };
+  }
+  return parseDirectionDraft(value);
 }
 
 function parseWeekdays(value: unknown): number[] | null {
