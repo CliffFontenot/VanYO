@@ -16,12 +16,12 @@ export async function setTripRun(
   _previous: RunFormState,
   formData: FormData,
 ): Promise<RunFormState> {
-  const denied = await driveDeniedMessage();
+  const tripId = String(formData.get("tripId") ?? "").trim();
+  const denied = await driveDeniedMessage(tripId);
   if (denied) {
     return { error: denied };
   }
 
-  const tripId = String(formData.get("tripId") ?? "").trim();
   const code = String(formData.get("run") ?? "").trim();
   if (!isRunCode(code)) {
     return { error: "Alege În curs sau Finalizată." };
@@ -54,12 +54,12 @@ export async function cancelTestPayment(
   _previous: CancelPaymentState,
   formData: FormData,
 ): Promise<CancelPaymentState> {
-  const denied = await driveDeniedMessage();
+  const tripId = String(formData.get("tripId") ?? "").trim();
+  const denied = await driveDeniedMessage(tripId);
   if (denied) {
     return { error: denied };
   }
 
-  const tripId = String(formData.get("tripId") ?? "").trim();
   const paymentId = String(formData.get("paymentId") ?? "").trim();
   const trip = await getDeparture(tripId);
   if (!trip) {

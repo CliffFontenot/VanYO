@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 /** Shared operator gate. The value never goes to the client. */
 export const DRIVE_COOKIE_NAME = "drum-bun-drive";
+export const DRIVER_COOKIE_NAME = "drum-bun-driver";
 export const DRIVE_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 export const PIN_WRONG_ERROR = "PIN greșit.";
@@ -10,7 +11,10 @@ export const PIN_REQUIRED_ERROR = "Introdu PIN-ul.";
 export const PIN_LATER_ERROR = "Prea multe încercări. Încearcă mai târziu.";
 
 const COOKIE_VERSION = "v1";
+const DRIVER_COOKIE_VERSION = "d1";
 const KEY_LABEL = "drum-bun-drive-v1";
+const DRIVER_ID_PATTERN =
+  /^driver-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_AGE_MS = DRIVE_COOKIE_MAX_AGE_SECONDS * 1000;
 const CLOCK_SKEW_MS = 60_000;
 const PIN_WINDOW_MS = 10 * 60 * 1000;
@@ -49,6 +53,10 @@ export function readConfiguredDrivePin(): string | null {
   return value;
 }
 
+export function isDriverId(value: string): boolean {
+  return DRIVER_ID_PATTERN.test(value);
+}
+
 /** SHA-256 both sides so timingSafeEqual always sees equal lengths. */
 export function pinsMatch(guess: string, actual: string): boolean {
   const left = createHash("sha256").update(guess, "utf8").digest();
@@ -62,6 +70,59 @@ export function sealDriveCookie(pin: string, now = Date.now()): string {
   const payload = `${COOKIE_VERSION}.${issuedAt}.${expiresAt}`;
   const signature = sign(pin, payload).toString("base64url");
   return `${payload}.${signature}`;
+}
+
+/** Per-driver session. The payload is the driver id, signed the same way as the PIN cookie. */
+export function sealDriverCookie(driverId: string, key: string, now = Date.now()): string {
+  const payload = `${DRIVER_COOKIE_VERSION}.${driverId}.${now}.${now + MAX_AGE_MS}`;
+  const signature = sign(key, payload).toString("base64url");
+  return `${payload}.${signature}`;
+}
+
+/** Driver id when the HMAC matches and the cookie is inside 30 days. */
+export function openDriverCookie(token: string, key: string, now = Date.now()): string | null {
+  try {
+    if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+      return null;
+    }
+    const parts = token.split(".");
+    if (parts.length !== 5) {
+      return null;
+    }
+    const [version, driverId, issuedRaw, expiresRaw, signature] = parts;
+    if (
+      version !== DRIVER_COOKIE_VERSION ||
+      !driverId ||
+      !isDriverId(driverId) ||
+      !issuedRaw ||
+      !expiresRaw ||
+      !signature ||
+      !/^\d{1,16}$/.test(issuedRaw) ||
+      !/^\d{1,16}$/.test(expiresRaw)
+    ) {
+      return null;
+    }
+    const issuedAt = Number(issuedRaw);
+    const expiresAt = Number(expiresRaw);
+    if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt)) {
+      return null;
+    }
+    const payload = `${version}.${driverId}.${issuedRaw}.${expiresRaw}`;
+    const expected = sign(key, payload);
+    const actual = decodeMac(signature);
+    if (!actual || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      return null;
+    }
+    if (expiresAt <= now || issuedAt > now + CLOCK_SKEW_MS) {
+      return null;
+    }
+    if (expiresAt - issuedAt > MAX_AGE_MS + CLOCK_SKEW_MS) {
+      return null;
+    }
+    return driverId;
+  } catch {
+    return null;
+  }
 }
 
 /** True only when the HMAC matches the current PIN and the cookie is inside 30 days. */

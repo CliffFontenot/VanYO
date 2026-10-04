@@ -27,6 +27,32 @@ export function boardingStops(from: StopId, to: StopId): Stop[] {
   return stops.slice(0, -1);
 }
 
+/** Driver itinerary when the trip has one, otherwise the corridor stops between the cities. */
+export function shownStops(trip: {
+  fromStopId: StopId;
+  toStopId: StopId;
+  itinerary?: { id: string; name: string }[] | null;
+}): { id: string; name: string }[] {
+  if (trip.itinerary && trip.itinerary.length >= 2) {
+    return trip.itinerary;
+  }
+  return routeStops(trip.fromStopId, trip.toStopId).map((stop) => ({
+    id: stop.id,
+    name: stop.name,
+  }));
+}
+
+export function nextListedStop(
+  stops: readonly { name: string }[],
+  run: RunCode | null,
+): { finished: true } | { finished: false; stopName: string } {
+  if (run === "finished" || stops.length === 0) {
+    return { finished: true };
+  }
+  const stop = run === "in-progress" ? (stops[1] ?? stops[0]) : stops[0];
+  return stop ? { finished: false, stopName: stop.name } : { finished: true };
+}
+
 export function routeStops(from: StopId, to: StopId): Stop[] {
   const fromIndex = STOPS.findIndex((stop) => stop.id === from);
   const toIndex = STOPS.findIndex((stop) => stop.id === to);

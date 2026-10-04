@@ -18,7 +18,7 @@ export async function saveRunningPhoneFix(input: {
   longitude: number;
   recordedAt?: string;
 }): Promise<{ error: string | null; recordedAt: string | null }> {
-  const denied = await driveDeniedMessage();
+  const denied = await driveDeniedMessage(input.tripId);
   if (denied) {
     return { error: denied, recordedAt: null };
   }

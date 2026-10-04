@@ -6,8 +6,8 @@ import { DriveLinks } from "@/components/drive-links";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { TestModeBadge } from "@/components/test-badge";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
-import { getDeparture } from "@/lib/departures";
-import { readDriveAccess } from "@/lib/drive-access";
+import { getDriveDeparture } from "@/lib/departures";
+import { readTripDriveAccess } from "@/lib/drive-access";
 import { formatDateRo, formatRon } from "@/lib/format";
 import {
   acceptedOcasiiForTrip,
@@ -20,7 +20,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
 import { phoneOrigin } from "@/lib/phone-origin";
 import { readRiderReports } from "@/lib/reports";
-import { nextStop } from "@/lib/route-stops";
+import { nextListedStop, shownStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { PAID_STATUS, UNPAID_STATUS, paidRecordFor, paidRonForTrip } from "@/lib/test-payment";
 import { statusForTrip } from "@/lib/trip-status";
@@ -30,12 +30,12 @@ type DrivePageProps = {
 };
 
 export async function generateMetadata(props: DrivePageProps): Promise<Metadata> {
-  const access = await readDriveAccess();
+  const { id } = await props.params;
+  const access = await readTripDriveAccess(id);
   if (access === "locked") {
     return { title: "Condu cursa" };
   }
-  const { id } = await props.params;
-  const trip = await getDeparture(id);
+  const trip = await getDriveDeparture(id);
   if (!trip) {
     return { title: "Cursă negăsită" };
   }
@@ -43,7 +43,8 @@ export async function generateMetadata(props: DrivePageProps): Promise<Metadata>
 }
 
 export default async function DrivePage(props: DrivePageProps) {
-  const access = await readDriveAccess();
+  const { id } = await props.params;
+  const access = await readTripDriveAccess(id);
   if (access === "locked") {
     return (
       <DriveLockScreen
@@ -54,8 +55,7 @@ export default async function DrivePage(props: DrivePageProps) {
     );
   }
 
-  const { id } = await props.params;
-  const trip = await getDeparture(id);
+  const trip = await getDriveDeparture(id);
   if (!trip) {
     notFound();
   }
@@ -148,6 +148,15 @@ export default async function DrivePage(props: DrivePageProps) {
       </Link>
       <p className="mt-4 text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Condu cursa</h1>
+      {trip.listingStatus === "pending" ? (
+        <p className="mt-3 rounded-2xl border border-gold bg-gold/10 px-4 py-3 text-sm font-semibold leading-6">
+          Cursa așteaptă aprobarea. Nu apare încă la căutare.
+        </p>
+      ) : trip.listingStatus === "rejected" ? (
+        <p className="mt-3 rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm font-semibold leading-6 text-danger">
+          Cursa a fost respinsă.
+        </p>
+      ) : null}
       <p className="mt-3 text-sm leading-6 text-muted">
         Același nume ca la administrare. La În curs, telefonul trimite locația.
       </p>
@@ -190,7 +199,7 @@ export default async function DrivePage(props: DrivePageProps) {
           operator: trip.operator,
           locationUrl: trip.locationUrl,
           runCode,
-          next: nextStop(trip.fromStopId, trip.toStopId, runCode),
+          next: nextListedStop(shownStops(trip), runCode),
           waiting,
           status: statusForTrip(trip.id, trip.date, reports, statuses),
           ocasieActive,

@@ -2,7 +2,7 @@ import { isLatitude, isLongitude, roundCoordinate } from "@/lib/phone-position";
 import { STOPS, type StopId } from "@/lib/trips";
 
 /** Public WGS84 positions of the corridor stops, in route order. */
-const STOP_PIN: Record<StopId, { latitude: number; longitude: number }> = {
+export const CORRIDOR_STOP_PINS: Record<StopId, { latitude: number; longitude: number }> = {
   "bucharest-militari": { latitude: 44.4345, longitude: 26.0188 },
   "ploiesti-gara-de-sud": { latitude: 44.9233, longitude: 26.0167 },
   sinaia: { latitude: 45.3494, longitude: 25.5514 },
@@ -65,7 +65,7 @@ export function isOcasiePinSource(value: string): value is OcasiePinSource {
 
 export function corridorPoints(): CorridorPoint[] {
   return STOPS.map((stop) => {
-    const pin = STOP_PIN[stop.id];
+    const pin = CORRIDOR_STOP_PINS[stop.id];
     return {
       id: stop.id,
       name: stop.name,

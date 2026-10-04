@@ -12,9 +12,9 @@ import { positionForTrip, readPositions } from "@/lib/positions";
 import type { RunCode } from "@/lib/run";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { addRiderReport } from "@/lib/reports";
-import { boardingStops } from "@/lib/route-stops";
+import { shownStops } from "@/lib/route-stops";
 import { isDelayChoice } from "@/lib/trip-status";
-import { isStopId, type Trip } from "@/lib/trips";
+import type { Trip } from "@/lib/trips";
 
 export type ReportFormState = {
   error: string | null;
@@ -86,8 +86,10 @@ export async function joinTrip(
   }
 
   const stopId = String(formData.get("stopId") ?? "").trim();
-  const allowed = boardingStops(trip.fromStopId, trip.toStopId).some((stop) => stop.id === stopId);
-  if (!isStopId(stopId) || !allowed) {
+  const allowed = shownStops(trip)
+    .slice(0, -1)
+    .some((stop) => stop.id === stopId);
+  if (!allowed) {
     return unpaid({ error: "Alege oprirea de urcare." });
   }
 

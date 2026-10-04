@@ -1,4 +1,6 @@
 import type postgres from "postgres";
+import { CORRIDOR_STOP_PINS } from "@/lib/ocazie";
+import { normalizeStopName } from "@/lib/stop-name";
 
 type Sql = postgres.Sql;
 
@@ -117,6 +119,81 @@ const STATEMENTS = [
     source text NOT NULL,
     reported_at text NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS drivers (
+    id text PRIMARY KEY,
+    phone text NOT NULL UNIQUE,
+    name text,
+    plate text,
+    seats integer,
+    referral_code text NOT NULL UNIQUE,
+    referred_by_driver_id text,
+    operator_id text,
+    created_at timestamptz NOT NULL,
+    CHECK (seats IS NULL OR (seats >= 1 AND seats <= 80))
+  )`,
+  `CREATE TABLE IF NOT EXISTS phone_codes (
+    id text PRIMARY KEY,
+    phone text NOT NULL,
+    code_hash text NOT NULL,
+    ip text NOT NULL,
+    attempts integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    consumed_at timestamptz
+  )`,
+  `CREATE INDEX IF NOT EXISTS phone_codes_phone_created_idx ON phone_codes (phone, created_at)`,
+  `CREATE INDEX IF NOT EXISTS phone_codes_ip_created_idx ON phone_codes (ip, created_at)`,
+  `CREATE TABLE IF NOT EXISTS driver_routes (
+    id text PRIMARY KEY,
+    driver_id text NOT NULL,
+    direction text NOT NULL,
+    weekdays text NOT NULL,
+    departs_at text NOT NULL,
+    price_ron integer NOT NULL,
+    status text NOT NULL,
+    created_at timestamptz NOT NULL,
+    CHECK (direction IN ('outbound', 'return')),
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+    CHECK (price_ron >= 1 AND price_ron <= 999)
+  )`,
+  `CREATE INDEX IF NOT EXISTS driver_routes_driver_idx ON driver_routes (driver_id, status)`,
+  `CREATE TABLE IF NOT EXISTS app_secrets (
+    name text PRIMARY KEY,
+    value text NOT NULL,
+    created_at timestamptz NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS driver_route_stops (
+    route_id text NOT NULL,
+    position integer NOT NULL,
+    stop_id text NOT NULL,
+    PRIMARY KEY (route_id, position)
+  )`,
+] as const;
+
+/**
+ * Columns on tables that already exist. They stay out of RELATIONS so a later boot
+ * still skips the heavier CREATE INDEX path, and they run after the new tables exist.
+ * referral_code is unused until a later step attributes a ticket sale.
+ */
+const COLUMN_UPDATES = [
+  `ALTER TABLE stops ADD COLUMN IF NOT EXISTS latitude double precision`,
+  `ALTER TABLE stops ADD COLUMN IF NOT EXISTS longitude double precision`,
+  `ALTER TABLE stops ADD COLUMN IF NOT EXISTS name_key text`,
+  `ALTER TABLE trips ADD COLUMN IF NOT EXISTS status text`,
+  `ALTER TABLE trips ADD COLUMN IF NOT EXISTS driver_id text`,
+  `ALTER TABLE trips ADD COLUMN IF NOT EXISTS route_id text`,
+  `ALTER TABLE boardings ADD COLUMN IF NOT EXISTS referral_code text`,
+  `ALTER TABLE payments ADD COLUMN IF NOT EXISTS referral_code text`,
+  `CREATE INDEX IF NOT EXISTS stops_name_key_idx ON stops (name_key)`,
+  `CREATE INDEX IF NOT EXISTS trips_driver_id_idx ON trips (driver_id)`,
+  `CREATE INDEX IF NOT EXISTS trips_route_id_idx ON trips (route_id)`,
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'trips_status_check') THEN
+       ALTER TABLE trips ADD CONSTRAINT trips_status_check
+         CHECK (status IS NULL OR status IN ('pending', 'approved', 'rejected'));
+     END IF;
+   END $$`,
 ] as const;
 
 /** Table and index names created above, for the cheap existence check. */
@@ -132,10 +209,57 @@ export async function ensureSchema(sql: Sql): Promise<void> {
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
     WHERE ns.nspname = current_schema() AND c.relname IN ${sql(RELATIONS)}
   `;
-  if (found && found.n === RELATIONS.length) {
-    return;
+  if (!found || found.n !== RELATIONS.length) {
+    for (const statement of STATEMENTS) {
+      await sql.unsafe(statement);
+    }
   }
-  for (const statement of STATEMENTS) {
-    await sql.unsafe(statement);
+  if (!(await columnUpdatesApplied(sql))) {
+    for (const statement of COLUMN_UPDATES) {
+      await sql.unsafe(statement);
+    }
+  }
+  await backfillCorridorStopPins(sql);
+}
+
+/** ALTER TABLE locks the table even when the column exists, so check the catalog first. */
+async function columnUpdatesApplied(sql: Sql): Promise<boolean> {
+  const [row] = await sql<{ columns: number; indexes: number; checks: number }[]>`
+    SELECT
+      (SELECT count(*)::int FROM information_schema.columns
+        WHERE table_schema = current_schema() AND (table_name, column_name) IN (
+          ('stops', 'latitude'), ('stops', 'longitude'), ('stops', 'name_key'),
+          ('trips', 'status'), ('trips', 'driver_id'), ('trips', 'route_id'),
+          ('boardings', 'referral_code'), ('payments', 'referral_code'))) AS columns,
+      (SELECT count(*)::int FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = current_schema()
+          AND c.relname IN ('stops_name_key_idx', 'trips_driver_id_idx', 'trips_route_id_idx')) AS indexes,
+      (SELECT count(*)::int FROM pg_constraint WHERE conname = 'trips_status_check') AS checks
+  `;
+  return Boolean(row && row.columns === 8 && row.indexes === 3 && row.checks === 1);
+}
+
+/** Sample corridor stops need a pin so a new stop within 150 m can reuse them. */
+async function backfillCorridorStopPins(sql: Sql): Promise<void> {
+  const ids = Object.keys(CORRIDOR_STOP_PINS);
+  const rows = await sql<{ id: string; name: string }[]>`
+    SELECT id, name FROM stops
+    WHERE id IN ${sql(ids)} AND (latitude IS NULL OR longitude IS NULL OR name_key IS NULL)
+  `;
+  for (const row of rows) {
+    const pin = CORRIDOR_STOP_PINS[row.id as keyof typeof CORRIDOR_STOP_PINS];
+    if (!pin) {
+      continue;
+    }
+    const nameKey = normalizeStopName(row.name);
+    await sql`
+      UPDATE stops
+      SET
+        latitude = COALESCE(latitude, ${pin.latitude}),
+        longitude = COALESCE(longitude, ${pin.longitude}),
+        name_key = COALESCE(name_key, ${nameKey})
+      WHERE id = ${row.id}
+        AND (latitude IS NULL OR longitude IS NULL OR name_key IS NULL)
+    `;
   }
 }

@@ -74,12 +74,12 @@ export async function decideOcasie(
   _previous: OcasieDecisionState,
   formData: FormData,
 ): Promise<OcasieDecisionState> {
-  const denied = await driveDeniedMessage();
+  const tripId = String(formData.get("tripId") ?? "").trim();
+  const denied = await driveDeniedMessage(tripId);
   if (denied) {
     return { error: denied };
   }
 
-  const tripId = String(formData.get("tripId") ?? "").trim();
   const ocasieId = String(formData.get("ocazieId") ?? "").trim();
   const intent = String(formData.get("intent") ?? "").trim();
   const trip = await getDeparture(tripId);

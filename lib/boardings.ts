@@ -1,8 +1,10 @@
 import { connection } from "next/server";
 import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
-import { boardingStops } from "@/lib/route-stops";
-import { isStopId, type StopId } from "@/lib/trips";
+import { shownStops } from "@/lib/route-stops";
+import type { StopId } from "@/lib/trips";
+
+const STORED_STOP_ID = /^[a-z0-9-]{1,80}$/;
 
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 const NAME_LIMIT = 60;
@@ -12,7 +14,7 @@ export type Boarding = {
   tripId: string;
   date: string;
   name: string;
-  stopId: StopId;
+  stopId: string;
   source: "rider";
   reportedAt: string;
 };
@@ -23,7 +25,7 @@ export type WaitingRider = {
 };
 
 export type WaitingStop = {
-  stopId: StopId;
+  stopId: string;
   stopName: string;
   count: number;
   names: string[];
@@ -67,10 +69,15 @@ export async function saveBoarding(input: {
   tripId: string;
   date: string;
   name: string;
-  stopId: StopId;
+  stopId: string;
 }): Promise<Boarding> {
   const name = cleanName(input.name);
-  if (!name || !TRIP_ID_PATTERN.test(input.tripId) || !isIsoDate(input.date)) {
+  if (
+    !name ||
+    !TRIP_ID_PATTERN.test(input.tripId) ||
+    !isIsoDate(input.date) ||
+    !STORED_STOP_ID.test(input.stopId)
+  ) {
     throw new Error("Boarding is invalid.");
   }
 
@@ -96,7 +103,13 @@ export async function saveBoarding(input: {
 }
 
 export function waitingForTrip(
-  trip: { id: string; date: string; fromStopId: StopId; toStopId: StopId },
+  trip: {
+    id: string;
+    date: string;
+    fromStopId: StopId;
+    toStopId: StopId;
+    itinerary?: { id: string; name: string }[] | null;
+  },
   boardings: readonly Boarding[],
 ): WaitingStop[] {
   const mine = boardings
@@ -104,7 +117,9 @@ export function waitingForTrip(
     .slice()
     .sort((left, right) => left.reportedAt.localeCompare(right.reportedAt));
 
-  return boardingStops(trip.fromStopId, trip.toStopId).map((stop) => {
+  return shownStops(trip)
+    .slice(0, -1)
+    .map((stop) => {
     const people = mine.filter((boarding) => boarding.stopId === stop.id);
     return {
       stopId: stop.id,
@@ -181,7 +196,7 @@ function parseBoarding(value: unknown): Boarding | null {
   if (typeof name !== "string" || !cleanName(name) || name !== cleanName(name)) {
     return null;
   }
-  if (typeof stopId !== "string" || !isStopId(stopId)) {
+  if (typeof stopId !== "string" || !STORED_STOP_ID.test(stopId)) {
     return null;
   }
   if (source !== "rider") {

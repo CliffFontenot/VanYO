@@ -5,8 +5,8 @@ import { DaySheet } from "@/components/day-sheet";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PrintButton } from "@/components/print-button";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
-import { getDeparture } from "@/lib/departures";
-import { readDriveAccess } from "@/lib/drive-access";
+import { getDriveDeparture } from "@/lib/departures";
+import { readTripDriveAccess } from "@/lib/drive-access";
 import { formatBucharestDate, formatDateTimeRo } from "@/lib/format";
 import { acceptedOcasiiForTrip } from "@/lib/ocazie";
 import { readOcasii } from "@/lib/ocasii";
@@ -14,7 +14,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
 import { positionForTrip, readPositions } from "@/lib/positions";
 import { readRiderReports } from "@/lib/reports";
-import { routeStops } from "@/lib/route-stops";
+import { shownStops } from "@/lib/route-stops";
 import { RUN_LABEL } from "@/lib/run";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { PAID_STATUS, UNPAID_STATUS, paidRecordFor, paidRonForTrip } from "@/lib/test-payment";
@@ -25,12 +25,12 @@ type SheetPageProps = {
 };
 
 export async function generateMetadata(props: SheetPageProps): Promise<Metadata> {
-  const access = await readDriveAccess();
+  const { id } = await props.params;
+  const access = await readTripDriveAccess(id);
   if (access === "locked") {
     return { title: "Foaia zilei" };
   }
-  const { id } = await props.params;
-  const trip = await getDeparture(id);
+  const trip = await getDriveDeparture(id);
   if (!trip) {
     return { title: "Cursă negăsită" };
   }
@@ -38,7 +38,8 @@ export async function generateMetadata(props: SheetPageProps): Promise<Metadata>
 }
 
 export default async function DriveSheetPage(props: SheetPageProps) {
-  const access = await readDriveAccess();
+  const { id } = await props.params;
+  const access = await readTripDriveAccess(id);
   if (access === "locked") {
     return (
       <DriveLockScreen
@@ -49,8 +50,7 @@ export default async function DriveSheetPage(props: SheetPageProps) {
     );
   }
 
-  const { id } = await props.params;
-  const trip = await getDeparture(id);
+  const trip = await getDriveDeparture(id);
   if (!trip) {
     notFound();
   }
@@ -67,7 +67,7 @@ export default async function DriveSheetPage(props: SheetPageProps) {
   const status = statusForTrip(trip.id, trip.date, reports, statuses);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const position = positionForTrip(trip.id, positions);
-  const stops = routeStops(trip.fromStopId, trip.toStopId);
+  const stops = shownStops(trip);
   const waiting = waitingForTrip(trip, boardings)
     .map((stop) => ({
       stopId: stop.stopId,

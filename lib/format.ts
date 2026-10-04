@@ -9,6 +9,41 @@ export function todayInBucharest(now = new Date()): string {
   }).format(now);
 }
 
+/** HH:MM in Europe/Bucharest. */
+export function clockInBucharest(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUCHAREST_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${hour === "24" ? "00" : hour}:${minute}`;
+}
+
+/** Monday is 1 and Sunday is 7, for the civil ISO date. */
+export function isoWeekday(isoDate: string): number {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const js = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return js === 0 ? 7 : js;
+}
+
+/** Arrival on the same civil day, or null when it would pass midnight. */
+export function clockAfter(depart: string, minutes: number): string | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(depart);
+  if (!match || !Number.isInteger(minutes) || minutes < 1) {
+    return null;
+  }
+  const total = Number(match[1]) * 60 + Number(match[2]) + minutes;
+  if (total >= 24 * 60) {
+    return null;
+  }
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+}
+
 export function addDays(isoDate: string, days: number): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));

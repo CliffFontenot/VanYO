@@ -67,6 +67,9 @@ export type Trip = {
   operator: string;
   seatsLeft: number;
   locationUrl: string | null;
+  /** Ordered calls, including the destination. Null uses the corridor stops. */
+  itinerary: { id: string; name: string }[] | null;
+  listingStatus: "public" | "pending" | "rejected";
 };
 
 export type ParsedCatalog = {
@@ -114,6 +117,15 @@ export function isRealisticDuration(from: StopId, to: StopId, minutes: number): 
   return Boolean(range && minutes >= range[0] && minutes <= range[1]);
 }
 
+/** Middle of the corridor range, so a saved driver trip still passes the duration check. */
+export function corridorDurationMinutes(from: StopId, to: StopId): number | null {
+  const range = REALISTIC_MINUTES[EXPECTED_STOPS[from].cityId][EXPECTED_STOPS[to].cityId];
+  if (!range) {
+    return null;
+  }
+  return Math.round((range[0] + range[1]) / 2);
+}
+
 export function materializeSampleTrip(
   trip: StoredSampleTrip,
   operatorName: string,
@@ -141,6 +153,8 @@ export function materializeSampleTrip(
     operator: operatorName,
     seatsLeft: trip.seatsLeft,
     locationUrl: null,
+    itinerary: null,
+    listingStatus: "public",
   };
 }
 

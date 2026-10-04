@@ -16,7 +16,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { currentInstant } from "@/lib/phone-position";
 import { positionForTrip, readPositions } from "@/lib/positions";
 import { readRiderReports } from "@/lib/reports";
-import { boardingStops } from "@/lib/route-stops";
+import { shownStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import { RIDER_REPORT_NOTE, statusForTrip } from "@/lib/trip-status";
@@ -52,7 +52,8 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
   const status = statusForTrip(trip.id, trip.date, reports, statuses);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const waiting = waitingForTrip(trip, boardings);
-  const stops = boardingStops(trip.fromStopId, trip.toStopId);
+  const route = shownStops(trip);
+  const stops = route.slice(0, -1);
   const resultsHref = `/trips?from=${trip.fromStopId}&to=${trip.toStopId}&date=${trip.date}`;
 
   return (
@@ -76,7 +77,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       </div>
       <p className="mt-3 text-sm font-semibold tracking-wide text-muted uppercase">Opriri</p>
       <p className="mt-1 text-lg font-semibold">
-        {trip.fromStopName} → {trip.toStopName}
+        {route.map((stop) => stop.name).join(" → ")}
       </p>
       <p className="mt-1 text-muted capitalize">{formatDateRo(trip.date)}</p>
       {status.riderReported ? (

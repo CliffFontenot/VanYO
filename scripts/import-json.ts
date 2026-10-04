@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { OPERATOR_LABEL, SAMPLE_LABEL, parseCatalog } from "@/lib/catalog-shared";
+import { CORRIDOR_STOP_PINS } from "@/lib/ocazie";
+import { normalizeStopName } from "@/lib/stop-name";
 import { parseOperatorTrips } from "@/lib/departures";
 import { closeDatabase, sanitizeDbError, transaction } from "@/lib/db";
 import { boardingNameKey, boardingsFromJson } from "@/lib/boardings";
@@ -44,12 +46,18 @@ async function main(): Promise<void> {
     ]);
     summary.stops = await tally(
       catalog.stops.map(
-        (stop) => () => tx`
-          INSERT INTO stops (id, city_id, name, label)
-          VALUES (${stop.id}, ${stop.cityId}, ${stop.name}, ${stop.label})
-          ON CONFLICT (id) DO NOTHING
-          RETURNING id
-        `,
+        (stop) => () => {
+          const pin = CORRIDOR_STOP_PINS[stop.id];
+          return tx`
+            INSERT INTO stops (id, city_id, name, label, latitude, longitude, name_key)
+            VALUES (
+              ${stop.id}, ${stop.cityId}, ${stop.name}, ${stop.label},
+              ${pin.latitude}, ${pin.longitude}, ${normalizeStopName(stop.name)}
+            )
+            ON CONFLICT (id) DO NOTHING
+            RETURNING id
+          `;
+        },
       ),
     );
     summary.operators = await tally(

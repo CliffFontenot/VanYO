@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { getDeparture, saveOperatorTrip, saveOperatorTripLocation } from "@/lib/departures";
+import { decideDriverRoute } from "@/lib/drivers";
 import { driveDeniedMessage } from "@/lib/drive-access";
 import { isIsoDate, minutesBetween } from "@/lib/format";
 import { saveSampleTripLocation } from "@/lib/locations";
@@ -172,6 +173,48 @@ export async function setTripLocation(
   revalidatePath(`/trips/${trip.id}`);
   refresh();
   return { error: null, saved: true };
+}
+
+export type RouteDecisionState = {
+  error: string | null;
+};
+
+export async function approveDriverRoute(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  return decideRoute(_previous, formData, "approved");
+}
+
+export async function rejectDriverRoute(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  return decideRoute(_previous, formData, "rejected");
+}
+
+async function decideRoute(
+  _previous: RouteDecisionState,
+  formData: FormData,
+  status: "approved" | "rejected",
+): Promise<RouteDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+  const routeId = readText(formData, "routeId").trim();
+  const result = await decideDriverRoute(routeId, status);
+  if (result.error) {
+    return { error: result.error };
+  }
+  revalidatePath("/admin");
+  revalidatePath("/trips");
+  for (const tripId of result.tripIds) {
+    revalidatePath(`/trips/${tripId}`);
+    revalidatePath(`/drive/${tripId}`);
+  }
+  refresh();
+  return { error: null };
 }
 
 function readOperatorName(formData: FormData): string | null {

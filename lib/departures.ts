@@ -32,6 +32,8 @@ export type OperatorTripRecord = {
   operatorName: string;
   seatsLeft: number;
   locationUrl: string | null;
+  status: string | null;
+  routeId: string | null;
 };
 
 export type NewOperatorTrip = {
@@ -57,6 +59,8 @@ type OperatorRow = {
   operator_name: string | null;
   seats_left: number;
   location_url: string | null;
+  status: string | null;
+  route_id: string | null;
 };
 
 // Read from Postgres on each request so a saved departure shows up without a restart.
@@ -67,7 +71,8 @@ export async function listCatalogTrips(today = todayInBucharest()): Promise<Trip
     readOperatorTrips(),
     readLocationMap(),
   ]);
-  const trips = [...sampleTrips, ...operatorTrips.map(toTrip)]
+  const listed = await withItineraries(operatorTrips.map((record) => ({ trip: toTrip(record), routeId: record.routeId })));
+  const trips = [...sampleTrips, ...listed]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
   return applyPaidSeats(trips);
@@ -85,9 +90,10 @@ export async function searchDepartures(
     readOperatorTrips(),
     readLocationMap(),
   ]);
-  const added = operatorTrips
-    .filter((trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date)
-    .map(toTrip);
+  const matched = operatorTrips.filter(
+    (trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date,
+  );
+  const added = await withItineraries(matched.map((record) => ({ trip: toTrip(record), routeId: record.routeId })));
   const trips = [...sampleTrips, ...added]
     .map((trip) => applySampleLocation(trip, locations))
     .sort(compareTrips);
@@ -96,7 +102,21 @@ export async function searchDepartures(
 
 export async function getDeparture(id: string, today = todayInBucharest()): Promise<Trip | undefined> {
   await connection();
-  const trip = await readRawDeparture(id, today);
+  return loadDeparture(id, today, false);
+}
+
+/** Drive pages include a driver's pending trip. Rider search does not. */
+export async function getDriveDeparture(id: string, today = todayInBucharest()): Promise<Trip | undefined> {
+  await connection();
+  return loadDeparture(id, today, true);
+}
+
+async function loadDeparture(
+  id: string,
+  today: string,
+  includeUnlisted: boolean,
+): Promise<Trip | undefined> {
+  const trip = await readRawDeparture(id, today, includeUnlisted);
   if (!trip) {
     return undefined;
   }
@@ -107,19 +127,26 @@ export async function getDeparture(id: string, today = todayInBucharest()): Prom
 /** Catalog seats, before TEST payments. */
 export async function tripSeatCapacity(id: string, today = todayInBucharest()): Promise<number | null> {
   await connection();
-  const trip = await readRawDeparture(id, today);
+  const trip = await readRawDeparture(id, today, false);
   return trip ? trip.seatsLeft : null;
 }
 
-async function readRawDeparture(id: string, today: string): Promise<Trip | undefined> {
+async function readRawDeparture(
+  id: string,
+  today: string,
+  includeUnlisted: boolean,
+): Promise<Trip | undefined> {
   const sample = await getTrip(id, today);
   if (sample) {
     const locations = await readLocationMap();
     return applySampleLocation(sample, locations);
   }
-  const operatorTrips = await readOperatorTrips();
-  const record = operatorTrips.find((trip) => trip.id === id);
-  return record ? toTrip(record) : undefined;
+  const record = await readOperatorTripById(id);
+  if (!record || (!includeUnlisted && !isListedStatus(record.status))) {
+    return undefined;
+  }
+  const [trip] = await withItineraries([{ trip: toTrip(record), routeId: record.routeId }]);
+  return trip;
 }
 
 async function applyPaidSeats(trips: Trip[]): Promise<Trip[]> {
@@ -146,6 +173,8 @@ export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {
     operatorName: input.operatorName,
     seatsLeft: input.seatsLeft,
     locationUrl: input.locationUrl ?? null,
+    status: null,
+    routeId: null,
   };
 
   await query(
@@ -223,6 +252,8 @@ function toTrip(record: OperatorTripRecord): Trip {
     operator: record.operatorName,
     seatsLeft: record.seatsLeft,
     locationUrl: record.locationUrl,
+    itinerary: null,
+    listingStatus: listingStatus(record.status),
   };
 }
 
@@ -246,9 +277,10 @@ async function readOperatorTrips(): Promise<OperatorTripRecord[]> {
     (sql) => sql<OperatorRow[]>`
       SELECT
         id, service_date, from_stop_id, to_stop_id, departs_at, arrives_at,
-        price_ron, operator_name, seats_left, location_url
+        price_ron, operator_name, seats_left, location_url, status, route_id
       FROM trips
       WHERE label = ${OPERATOR_LABEL}
+        AND (status IS NULL OR status = 'approved')
       ORDER BY id
     `,
   );
@@ -272,9 +304,98 @@ async function readOperatorTrips(): Promise<OperatorTripRecord[]> {
       continue;
     }
     seen.add(record.id);
-    trips.push(record);
+    trips.push({ ...record, status: listedStatus(row.status), routeId: row.route_id });
   }
   return trips;
+}
+
+async function readOperatorTripById(id: string): Promise<OperatorTripRecord | null> {
+  const rows = await query(
+    (sql) => sql<OperatorRow[]>`
+      SELECT
+        id, service_date, from_stop_id, to_stop_id, departs_at, arrives_at,
+        price_ron, operator_name, seats_left, location_url, status, route_id
+      FROM trips
+      WHERE id = ${id} AND label = ${OPERATOR_LABEL}
+    `,
+  );
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+  const record = parseOperatorTrip({
+    id: row.id,
+    label: OPERATOR_LABEL,
+    date: row.service_date,
+    fromStopId: row.from_stop_id,
+    toStopId: row.to_stop_id,
+    departsAt: row.departs_at,
+    arrivesAt: row.arrives_at,
+    priceRon: row.price_ron,
+    operatorName: row.operator_name,
+    seatsLeft: row.seats_left,
+    locationUrl: row.location_url,
+  });
+  if (!record) {
+    return null;
+  }
+  return { ...record, status: listedStatus(row.status), routeId: row.route_id };
+}
+
+function listedStatus(status: string | null): string | null {
+  if (status === "pending" || status === "approved" || status === "rejected") {
+    return status;
+  }
+  return null;
+}
+
+function isListedStatus(status: string | null): boolean {
+  return status === null || status === "approved";
+}
+
+function listingStatus(status: string | null): Trip["listingStatus"] {
+  if (status === "pending" || status === "rejected") {
+    return status;
+  }
+  return "public";
+}
+
+async function withItineraries(entries: { trip: Trip; routeId: string | null }[]): Promise<Trip[]> {
+  const ids = entries.flatMap((entry) => (entry.routeId ? [entry.routeId] : []));
+  const grouped = new Map<string, { id: string; name: string }[]>();
+  if (ids.length > 0) {
+    const rows = await query(
+      (sql) => sql<{ route_id: string; stop_id: string; name: string }[]>`
+        SELECT rs.route_id, rs.stop_id, s.name
+        FROM driver_route_stops rs
+        JOIN stops s ON s.id = rs.stop_id
+        WHERE rs.route_id IN ${sql(ids)}
+        ORDER BY rs.route_id, rs.position
+      `,
+    );
+    for (const row of rows) {
+      const list = grouped.get(row.route_id) ?? [];
+      list.push({ id: row.stop_id, name: row.name });
+      grouped.set(row.route_id, list);
+    }
+  }
+  return entries.map(({ trip, routeId }) => {
+    const itinerary = routeId ? (grouped.get(routeId) ?? null) : null;
+    if (!itinerary || itinerary.length < 2) {
+      return trip;
+    }
+    const first = itinerary[0];
+    const last = itinerary[itinerary.length - 1];
+    if (!first || !last) {
+      return trip;
+    }
+    return {
+      ...trip,
+      itinerary,
+      fromStopName: first.name,
+      toStopName: last.name,
+    };
+  });
 }
 
 function parseOperatorTrip(value: unknown): OperatorTripRecord | null {
@@ -344,6 +465,8 @@ function parseOperatorTrip(value: unknown): OperatorTripRecord | null {
     operatorName: name,
     seatsLeft,
     locationUrl: storedLocationUrl(locationUrl),
+    status: null,
+    routeId: null,
   };
 }
 

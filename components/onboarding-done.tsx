@@ -1,0 +1,31 @@
+import Link from "next/link";
+
+export function OnboardingDone({
+  name,
+  driveHref,
+}: {
+  name: string;
+  driveHref: string | null;
+}) {
+  return (
+    <div className="mt-6 rounded-3xl border border-line bg-card p-4">
+      <h2 className="font-display text-2xl leading-none text-pine-deep">Ruta așteaptă aprobarea</h2>
+      <p className="mt-3 text-sm leading-6">
+        {name ? `Ruta lui ${name} ` : "Ruta "}
+        nu apare încă la căutare. După aprobare, călătorii o văd cu numele tău.
+      </p>
+      {driveHref ? (
+        <Link
+          href={driveHref}
+          className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+        >
+          Deschide pagina de condus
+        </Link>
+      ) : (
+        <p className="mt-4 text-sm leading-6 text-muted">
+          Pagina de condus apare la următoarea plecare.
+        </p>
+      )}
+    </div>
+  );
+}

@@ -124,17 +124,32 @@ export function updatedAgoLabel(recordedAt: string, now: number): string {
  * The view is centered on a grid cell, not on the fix, so the marker visibly moves as the bus moves.
  * The fix stays at most half a cell from the center, well inside the view.
  */
-export function openStreetMapEmbedUrl(latitude: number, longitude: number): string {
+export type MapBounds = {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+};
+
+/** Same box the OpenStreetMap embed draws, so a tap on that iframe maps back to a pin. */
+export function openStreetMapEmbedBounds(latitude: number, longitude: number): MapBounds {
   const lat = roundCoordinate(latitude);
   const lon = roundCoordinate(longitude);
   const centerLat = Math.round(lat / MAP_GRID_DEGREES) * MAP_GRID_DEGREES;
   const centerLon = Math.round(lon / MAP_GRID_DEGREES) * MAP_GRID_DEGREES;
-  const bbox = [
-    (centerLon - HALF_SPAN_DEGREES).toFixed(6),
-    (centerLat - HALF_SPAN_DEGREES).toFixed(6),
-    (centerLon + HALF_SPAN_DEGREES).toFixed(6),
-    (centerLat + HALF_SPAN_DEGREES).toFixed(6),
-  ].join(",");
+  return {
+    south: centerLat - HALF_SPAN_DEGREES,
+    west: centerLon - HALF_SPAN_DEGREES,
+    north: centerLat + HALF_SPAN_DEGREES,
+    east: centerLon + HALF_SPAN_DEGREES,
+  };
+}
+
+export function openStreetMapEmbedUrl(latitude: number, longitude: number): string {
+  const bounds = openStreetMapEmbedBounds(latitude, longitude);
+  const lat = roundCoordinate(latitude);
+  const lon = roundCoordinate(longitude);
+  const bbox = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(",");
   const marker = `${lat.toFixed(6)},${lon.toFixed(6)}`;
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${marker}`;
 }

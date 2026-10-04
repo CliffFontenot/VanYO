@@ -14,6 +14,9 @@ export function SiteHeader() {
           <Link href="/" className="rounded-full px-3 py-2 hover:bg-white/10">
             Caută
           </Link>
+          <Link href="/devino-sofer" className="rounded-full px-3 py-2 hover:bg-white/10">
+            Șofer
+          </Link>
           <Link href="/admin" className="rounded-full px-3 py-2 hover:bg-white/10">
             Admin
           </Link>

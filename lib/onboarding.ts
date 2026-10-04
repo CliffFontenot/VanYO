@@ -1,0 +1,173 @@
+import { SAMPLE_WINDOW_DAYS } from "@/lib/catalog-shared";
+import { addDays, isoWeekday } from "@/lib/format";
+import { isLatitude, isLongitude } from "@/lib/phone-position";
+import { cleanStopName } from "@/lib/stop-name";
+
+export const WEEKDAYS = [
+  { id: 1, short: "Lu", label: "Luni" },
+  { id: 2, short: "Ma", label: "Marți" },
+  { id: 3, short: "Mi", label: "Miercuri" },
+  { id: 4, short: "Jo", label: "Joi" },
+  { id: 5, short: "Vi", label: "Vineri" },
+  { id: 6, short: "Sâ", label: "Sâmbătă" },
+  { id: 7, short: "Du", label: "Duminică" },
+] as const;
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const STOP_ID_PATTERN = /^[a-z0-9-]{1,80}$/;
+const MAX_STOPS = 8;
+
+export const PHONE_ERROR = "Scrie un număr de telefon din România.";
+export const PHONE_LIMIT_ERROR = "Poți cere cel mult 3 coduri în 15 minute pentru acest număr.";
+export const IP_LIMIT_ERROR = "Prea multe cereri de pe rețeaua asta. Încearcă peste o oră.";
+export const CODE_SHAPE_ERROR = "Scrie codul de 6 cifre.";
+export const CODE_WRONG_ERROR = "Cod greșit.";
+export const CODE_EXPIRED_ERROR = "Codul a expirat. Cere unul nou.";
+export const CODE_ATTEMPTS_ERROR = "Prea multe încercări. Cere un cod nou.";
+export const CODE_USED_ERROR = "Codul a fost deja folosit. Cere unul nou.";
+export const OUTSIDE_CORRIDOR_ERROR =
+  "Alege un loc pe coridorul București – Ploiești – Sinaia.";
+
+export type ExistingStopDraft = { kind: "existing"; id: string };
+export type NewStopDraft = { kind: "new"; name: string; latitude: number; longitude: number };
+export type StopDraft = ExistingStopDraft | NewStopDraft;
+
+export type RouteDraft = {
+  stops: StopDraft[];
+  weekdays: number[];
+  departsAt: string;
+  priceRon: number;
+};
+
+export function cleanDriverName(value: string): string | null {
+  const name = value.trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 60) {
+    return null;
+  }
+  return name;
+}
+
+/** Romanian plate, stored as `B 123 ABC`. */
+export function cleanPlate(value: string): string | null {
+  const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const match = /^([A-Z]{1,2})(\d{2,3})([A-Z]{3})$/.exec(compact);
+  if (!match) {
+    return null;
+  }
+  return `${match[1]} ${match[2]} ${match[3]}`;
+}
+
+export function cleanSeats(value: unknown): number | null {
+  const seats = typeof value === "number" ? value : Number(String(value ?? "").trim());
+  if (!Number.isInteger(seats) || seats < 1 || seats > 80) {
+    return null;
+  }
+  return seats;
+}
+
+export function formatWeekdays(days: readonly number[]): string {
+  return days
+    .slice()
+    .sort((left, right) => left - right)
+    .map((day) => WEEKDAYS.find((item) => item.id === day)?.label ?? "")
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** One date per chosen weekday inside the same 7-day window as the SAMPLE trips. */
+export function datesForWeekdays(weekdays: readonly number[], today: string): string[] {
+  const wanted = new Set(weekdays);
+  const dates: string[] = [];
+  for (let offset = 0; offset < SAMPLE_WINDOW_DAYS; offset += 1) {
+    const date = addDays(today, offset);
+    if (wanted.has(isoWeekday(date))) {
+      dates.push(date);
+    }
+  }
+  return dates;
+}
+
+export function parseRouteDraft(value: unknown): { ok: true; route: RouteDraft } | { ok: false; error: string } {
+  if (!isRecord(value)) {
+    return { ok: false, error: "Ruta nu este validă." };
+  }
+  const stops = parseStopDrafts(value.stops);
+  if (!stops) {
+    return { ok: false, error: "Adaugă cel puțin două opriri, în ordine." };
+  }
+  const weekdays = parseWeekdays(value.weekdays);
+  if (!weekdays) {
+    return { ok: false, error: "Alege cel puțin o zi." };
+  }
+  const departsAt = typeof value.departsAt === "string" ? value.departsAt.trim() : "";
+  if (!TIME_PATTERN.test(departsAt)) {
+    return { ok: false, error: "Ora de plecare nu este validă." };
+  }
+  const priceRon = value.priceRon;
+  if (typeof priceRon !== "number" || !Number.isInteger(priceRon) || priceRon < 1 || priceRon > 999) {
+    return { ok: false, error: "Prețul trebuie să fie un număr întreg de RON." };
+  }
+  return { ok: true, route: { stops, weekdays, departsAt, priceRon } };
+}
+
+export function parseOptionalReturn(
+  value: unknown,
+): { ok: true; route: RouteDraft | null } | { ok: false; error: string } {
+  if (value === null) {
+    return { ok: true, route: null };
+  }
+  return parseRouteDraft(value);
+}
+
+function parseWeekdays(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 7) {
+    return null;
+  }
+  const days: number[] = [];
+  for (const item of value) {
+    if (typeof item !== "number" || !Number.isInteger(item) || item < 1 || item > 7 || days.includes(item)) {
+      return null;
+    }
+    days.push(item);
+  }
+  return days;
+}
+
+function parseStopDrafts(value: unknown): StopDraft[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value.length > MAX_STOPS) {
+    return null;
+  }
+  const stops: StopDraft[] = [];
+  for (const item of value) {
+    const stop = parseStopDraft(item);
+    if (!stop) {
+      return null;
+    }
+    stops.push(stop);
+  }
+  return stops;
+}
+
+function parseStopDraft(value: unknown): StopDraft | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (value.kind === "existing") {
+    if (typeof value.id !== "string" || !STOP_ID_PATTERN.test(value.id)) {
+      return null;
+    }
+    return { kind: "existing", id: value.id };
+  }
+  if (value.kind !== "new") {
+    return null;
+  }
+  const name = typeof value.name === "string" ? cleanStopName(value.name) : null;
+  if (!name || !isLatitude(value.latitude) || !isLongitude(value.longitude)) {
+    return null;
+  }
+  return { kind: "new", name, latitude: value.latitude, longitude: value.longitude };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

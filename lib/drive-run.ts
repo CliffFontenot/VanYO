@@ -15,7 +15,7 @@ export type DriveRunResult =
   | { ok: false; status: 401 | 404 | 500; error: string };
 
 export async function commitDriveRun(tripId: string, code: RunCode): Promise<DriveRunResult> {
-  const ready = await drivePostReady();
+  const ready = await drivePostReady(tripId);
   if (!ready.ok) {
     return ready;
   }
@@ -40,7 +40,7 @@ export async function commitDriveRun(tripId: string, code: RunCode): Promise<Dri
 }
 
 export async function postTripOnline(tripId: string, request: Request): Promise<Response> {
-  const ready = await drivePostReady();
+  const ready = await drivePostReady(tripId);
   if (!ready.ok) {
     return jsonResult(ready);
   }
@@ -72,7 +72,9 @@ export async function postTripOffline(tripId: string): Promise<Response> {
   return Response.json({ ok: true, run: "finished" satisfies RunCode });
 }
 
-async function drivePostReady(): Promise<{ ok: true } | { ok: false; status: 401 | 500; error: string }> {
+async function drivePostReady(
+  tripId: string,
+): Promise<{ ok: true } | { ok: false; status: 401 | 500; error: string }> {
   try {
     readStripeSecretKey();
   } catch (error) {
@@ -83,7 +85,7 @@ async function drivePostReady(): Promise<{ ok: true } | { ok: false; status: 401
     throw error;
   }
 
-  const denied = await driveDeniedMessage();
+  const denied = await driveDeniedMessage(tripId);
   if (denied) {
     return { ok: false, status: 401, error: denied };
   }
