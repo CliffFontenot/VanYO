@@ -18,7 +18,21 @@ const primaryClassName =
 const quietClassName =
   "mt-3 h-12 w-full rounded-xl border border-line bg-paper text-base font-semibold text-ink hover:bg-card disabled:opacity-60";
 
-export function DriverRouteEditor({ editor }: { editor: EditorModel }) {
+export type PickupPrefill = {
+  departureId: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  afterPosition: number;
+};
+
+export function DriverRouteEditor({
+  editor,
+  prefill = null,
+}: {
+  editor: EditorModel;
+  prefill?: PickupPrefill | null;
+}) {
   return (
     <div className="mt-6 flex flex-col gap-6">
       {editor.directions.map((direction) => (
@@ -36,6 +50,7 @@ export function DriverRouteEditor({ editor }: { editor: EditorModel }) {
                 driverId={editor.driverId}
                 departure={departure}
                 index={index}
+                prefill={prefill && prefill.departureId === departure.id ? prefill : null}
               />
             ))
           )}
@@ -49,10 +64,12 @@ function DepartureBlock({
   driverId,
   departure,
   index,
+  prefill,
 }: {
   driverId: string;
   departure: RouteDepartureView;
   index: number;
+  prefill: PickupPrefill | null;
 }) {
   return (
     <div className="mt-4 rounded-2xl border border-line bg-paper p-3">
@@ -75,7 +92,9 @@ function DepartureBlock({
         ))}
       </ol>
       <FareOverrideForm driverId={driverId} departure={departure} />
-      {departure.stops.length >= 2 ? <AddPickupForm driverId={driverId} departure={departure} /> : null}
+      {departure.stops.length >= 2 ? (
+        <AddPickupForm driverId={driverId} departure={departure} prefill={prefill} />
+      ) : null}
     </div>
   );
 }
@@ -150,13 +169,23 @@ function RemoveStopForm({
   );
 }
 
-function AddPickupForm({ driverId, departure }: { driverId: string; departure: RouteDepartureView }) {
+function AddPickupForm({
+  driverId,
+  departure,
+  prefill,
+}: {
+  driverId: string;
+  departure: RouteDepartureView;
+  prefill: PickupPrefill | null;
+}) {
   const [state, action, pending] = useActionState(addDeparturePickup, initialState);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [afterPosition, setAfterPosition] = useState("0");
-  const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [placed, setPlaced] = useState(false);
+  const [open, setOpen] = useState(Boolean(prefill));
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [afterPosition, setAfterPosition] = useState(prefill ? String(prefill.afterPosition) : "0");
+  const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(
+    prefill ? { latitude: prefill.latitude, longitude: prefill.longitude } : null,
+  );
+  const [placed, setPlaced] = useState(Boolean(prefill));
   const [locating, setLocating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const gaps = departure.stops.slice(0, -1);
@@ -234,6 +263,9 @@ function AddPickupForm({ driverId, departure }: { driverId: string; departure: R
       <p className="mt-2 text-sm leading-6 text-muted">
         Pune pinul pe hartă și scrie numele, de exemplu „Lukoil DN1B” sau „Stația Peco Ciorani”.
       </p>
+      {prefill ? (
+        <p className="mt-2 text-sm leading-6">Cerere de îmbarcare în {prefill.name}. Un tap pe Adaugă punctul o trimite la verificare.</p>
+      ) : null}
       <StopPinMap
         latitude={placed && pin ? pin.latitude : null}
         longitude={placed && pin ? pin.longitude : null}

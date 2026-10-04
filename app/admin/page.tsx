@@ -3,7 +3,7 @@ import { AdminGate } from "@/components/admin-gate";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PendingDrivers } from "@/components/pending-drivers";
 import { PickupAdmin } from "@/components/pickup-admin";
-import { WaitlistAdmin } from "@/components/waitlist-admin";
+import { ManualWaitlistAdmin, WaitlistAdmin } from "@/components/waitlist-admin";
 import { listCatalogTrips } from "@/lib/departures";
 import { listPendingDrivers } from "@/lib/drivers";
 import { readDriveAccess } from "@/lib/drive-access";
@@ -13,7 +13,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { readRiderReports } from "@/lib/reports";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { statusForTrip } from "@/lib/trip-status";
-import { listWaitlistGroups } from "@/lib/waitlist";
+import { listManualWaitlist, listWaitlistGroups } from "@/lib/waitlist";
 
 export const metadata: Metadata = {
   title: "Administrare",
@@ -32,13 +32,14 @@ export default async function AdminPage() {
   }
 
   const today = todayInBucharest();
-  const [trips, reports, statuses, runs, pendingDrivers, waitlist, pickups] = await Promise.all([
+  const [trips, reports, statuses, runs, pendingDrivers, waitlist, manualWaitlist, pickups] = await Promise.all([
     listCatalogTrips(today),
     readRiderReports(),
     readOperatorStatuses(),
     readRunStates(),
     listPendingDrivers(),
     listWaitlistGroups(),
+    listManualWaitlist(),
     listPendingPickups(),
   ]);
   const rows = trips.map((trip) => ({
@@ -60,6 +61,7 @@ export default async function AdminPage() {
       <AdminGate today={today} rows={rows} />
       <PickupAdmin points={pickups} />
       <WaitlistAdmin groups={waitlist} />
+      <ManualWaitlistAdmin groups={manualWaitlist} />
     </section>
   );
 }

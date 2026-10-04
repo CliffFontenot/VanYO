@@ -1,10 +1,18 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { clientIp } from "@/lib/drive-access";
+import { scheduleLocalityDemand } from "@/lib/demand";
+import { todayInBucharest } from "@/lib/format";
+import { localityById } from "@/lib/localities";
+import { normalizeRomanianPhone } from "@/lib/phone-ro";
+import { parseSearch } from "@/lib/search";
+import { searchToken } from "@/lib/trip-match";
+import { signUpForRoute, type WaitlistNoticeCode } from "@/lib/waitlist";
 import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
 import { referralForForm } from "@/lib/referral";
-import { getDeparture, tripSeatCapacity } from "@/lib/departures";
+import { getDeparture, searchDepartures, tripSeatCapacity } from "@/lib/departures";
 import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
 import { createRideShareForRider } from "@/lib/ride-share";
 import { RIDE_SHARE_CREATE_FAILED } from "@/lib/ride-share-public";
@@ -293,6 +301,120 @@ function unpaid(input: { error: string }): JoinFormState {
     shareUrl: null,
     shareError: null,
   };
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NOTE_MAX = 500;
+
+export async function joinSearchWaitlist(formData: FormData): Promise<void> {
+  const from = readField(formData, "from");
+  const to = readField(formData, "to");
+  const date = readField(formData, "date");
+  const back = searchBack(from, to, date);
+
+  if (readField(formData, "company_url").trim()) {
+    redirect(`${back}&anunt=ok`);
+  }
+
+  const parsed = await parseSearch({ from, to, date });
+  if (!parsed.ok || (parsed.from.kind !== "locality" && parsed.to.kind !== "locality")) {
+    redirect(`${back}&anunt=fail`);
+  }
+  const trips = await searchDepartures(parsed.from, parsed.to, parsed.date, todayInBucharest(), { demand: false });
+  if (trips.length > 0) {
+    redirect(back);
+  }
+
+  const phoneRaw = readField(formData, "phone").trim();
+  const emailRaw = readField(formData, "email").trim();
+  if (!phoneRaw && !emailRaw) {
+    redirect(`${back}&anunt=contact`);
+  }
+
+  let phone: string | null = null;
+  if (phoneRaw) {
+    phone = normalizeRomanianPhone(phoneRaw);
+    if (!phone) {
+      redirect(`${back}&anunt=phone`);
+    }
+  }
+
+  let email: string | null = null;
+  if (emailRaw) {
+    email = emailRaw.toLowerCase();
+    if (email.length > 120 || !EMAIL.test(email)) {
+      redirect(`${back}&anunt=email`);
+    }
+  }
+
+  const note = cleanWaitlistNote(readField(formData, "note"));
+  if (note === "too-long") {
+    redirect(`${back}&anunt=note`);
+  }
+  if (readField(formData, "consent") !== "yes") {
+    redirect(`${back}&anunt=consent`);
+  }
+
+  const fromLocalityId = parsed.from.kind === "locality" ? (localityById(parsed.from.localityId ?? "")?.id ?? null) : null;
+  const toLocalityId = parsed.to.kind === "locality" ? (localityById(parsed.to.localityId ?? "")?.id ?? null) : null;
+
+  let code: WaitlistNoticeCode = "fail";
+  try {
+    const ip = await clientIp();
+    const saved = await signUpForRoute({
+      fromId: searchToken(parsed.from),
+      toId: searchToken(parsed.to),
+      fromLocalityId,
+      toLocalityId,
+      phone,
+      email,
+      note,
+      ip,
+    });
+    code = saved;
+    if (saved === "ok") {
+      scheduleLocalityDemand({
+        localityIds: [fromLocalityId, toLocalityId].filter((id): id is string => Boolean(id)),
+        ip,
+        day: todayInBucharest(),
+      });
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[waitlist] signup failed");
+  }
+  redirect(`${back}&anunt=${code}`);
+}
+
+function searchBack(from: string, to: string, date: string): string {
+  const params = new URLSearchParams();
+  if (from) {
+    params.set("from", from);
+  }
+  if (to) {
+    params.set("to", to);
+  }
+  if (date) {
+    params.set("date", date);
+  }
+  const query = params.toString();
+  return query ? `/trips?${query}` : "/trips?";
+}
+
+function readField(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function cleanWaitlistNote(raw: string): string | null | "too-long" {
+  const text = raw.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (!text) {
+    return null;
+  }
+  if (text.length > NOTE_MAX) {
+    return "too-long";
+  }
+  return text;
 }
 
 export async function readPhonePosition(tripId: string): Promise<{

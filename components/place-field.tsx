@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { normalizeStopName } from "@/lib/stop-name";
 import type { PickerChoice } from "@/lib/picker-choice";
+
+type LocalitySuggestion = {
+  id: string;
+  label: string;
+};
 
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
@@ -33,6 +38,8 @@ export function PlaceField({
   choices,
   value,
   onChange,
+  onPick,
+  suggest = false,
   required = false,
   disabled = false,
 }: {
@@ -42,12 +49,45 @@ export function PlaceField({
   choices: readonly PickerChoice[];
   value: string;
   onChange: (value: string) => void;
+  /** Locality id when a village suggestion is chosen. Null for a place or a station. */
+  onPick?: (localityId: string | null) => void;
+  /** Ask /api/localitati. Driver city fields leave this off. */
+  suggest?: boolean;
   required?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [localities, setLocalities] = useState<LocalitySuggestion[]>([]);
   const listId = `${id}-choices`;
   const matches = useMemo(() => filterChoices(choices, value), [choices, value]);
+  const queryReady = suggest && normalizeStopName(value).length >= 2;
+  const localityMatches = useMemo(
+    () => (queryReady ? filterLocalities(localities, matches) : []),
+    [localities, matches, queryReady],
+  );
+
+  useEffect(() => {
+    if (!queryReady) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/localitati?q=${encodeURIComponent(value.trim())}`, { signal: controller.signal })
+        .then((response) => (response.ok ? response.json() : { results: [] }))
+        .then((body: unknown) => {
+          setLocalities(readSuggestions(body));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setLocalities([]);
+          }
+        });
+    }, 180);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [queryReady, value]);
 
   return (
     <div>
@@ -92,6 +132,7 @@ export function PlaceField({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   onChange(choice.label);
+                  onPick?.(null);
                   setOpen(false);
                 }}
                 className="min-h-12 w-full rounded-xl border border-line bg-paper px-3 text-left text-base font-semibold text-ink"
@@ -102,8 +143,55 @@ export function PlaceField({
           ))}
         </ul>
       ) : null}
+      {open && localityMatches.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-2">
+          {localityMatches.map((locality) => (
+            <li key={locality.id}>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onChange(locality.label);
+                  onPick?.(locality.id);
+                  setOpen(false);
+                }}
+                className="min-h-12 w-full rounded-xl border border-line bg-paper px-3 text-left text-base font-semibold text-ink"
+              >
+                {locality.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
+}
+
+function readSuggestions(body: unknown): LocalitySuggestion[] {
+  if (!body || typeof body !== "object" || !("results" in body) || !Array.isArray(body.results)) {
+    return [];
+  }
+  const out: LocalitySuggestion[] = [];
+  for (const item of body.results) {
+    if (!item || typeof item !== "object" || !("id" in item) || !("label" in item)) {
+      continue;
+    }
+    const id = item.id;
+    const label = item.label;
+    if (typeof id !== "string" || typeof label !== "string" || !id.startsWith("loc-")) {
+      continue;
+    }
+    out.push({ id, label });
+    if (out.length >= 10) {
+      break;
+    }
+  }
+  return out;
+}
+
+function filterLocalities(localities: readonly LocalitySuggestion[], places: readonly PickerChoice[]): LocalitySuggestion[] {
+  const taken = new Set(places.map((choice) => normalizeStopName(choice.label)));
+  return localities.filter((locality) => !taken.has(normalizeStopName(locality.label))).slice(0, 8);
 }
 
 function filterChoices(choices: readonly PickerChoice[], value: string): PickerChoice[] {

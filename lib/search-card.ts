@@ -16,25 +16,31 @@ export type SearchCard = {
   description: string;
 };
 
-const listedTrips = cache(async (from: string, to: string, date: string) => {
-  const parsed = await parseSearch({ from, to, date });
+const listedTrips = cache(async (from: string, to: string, date: string, fromId: string, toId: string) => {
+  const parsed = await parseSearch({ from, to, date, fromId, toId });
   if (!parsed.ok) {
     return [];
   }
   return searchDepartures(parsed.from, parsed.to, parsed.date);
 });
 
-export function loadListedTrips(from: string, to: string, date: string) {
-  return listedTrips(from, to, date);
+export function loadListedTrips(from: string, to: string, date: string, fromId = "", toId = "") {
+  return listedTrips(from, to, date, fromId, toId);
 }
 
 /** Route, date, departure count, and lowest price for a valid search. No rider names. */
-export async function searchCardFor(from: string, to: string, date: string): Promise<SearchCard | null> {
-  const parsed = await parseSearch({ from, to, date });
+export async function searchCardFor(
+  from: string,
+  to: string,
+  date: string,
+  fromId = "",
+  toId = "",
+): Promise<SearchCard | null> {
+  const parsed = await parseSearch({ from, to, date, fromId, toId });
   if (!parsed.ok) {
     return null;
   }
-  const trips = await listedTrips(from, to, date);
+  const trips = await listedTrips(from, to, date, fromId, toId);
   const fromName = parsed.from.label;
   const toName = parsed.to.label;
   const dateLabel = formatDateRo(parsed.date);

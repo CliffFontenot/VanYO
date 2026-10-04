@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The Stripe SDK uses Node crypto and must not be bundled into the client graph.
-  serverExternalPackages: ["stripe", "postgres"],
+  serverExternalPackages: ["stripe", "postgres", "web-push"],
   // Migration files are read from disk once. Keep them in the server trace.
   outputFileTracingIncludes: {
     "/**": [
@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
       "./sql/route-waitlist.sql",
       "./sql/pickup-points.sql",
       "./sql/segment-fares.sql",
+      "./sql/localities-push.sql",
+      "./seed/ro-localities.json",
       "./assets/fonts/SourceSans3-Regular.ttf",
     ],
   },

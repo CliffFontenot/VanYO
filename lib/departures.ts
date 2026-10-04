@@ -1,4 +1,8 @@
 import { connection } from "next/server";
+import { clientIp } from "@/lib/drive-access";
+import { scheduleLocalityDemand } from "@/lib/demand";
+import { matchLocalityLeg } from "@/lib/locality-match";
+import { geometriesForTrips } from "@/lib/route-geometry";
 import {
   OPERATOR_LABEL,
   getTrip,
@@ -93,11 +97,13 @@ export async function searchDepartures(
   to: SearchEnd,
   date: string,
   today = todayInBucharest(),
+  options?: { demand?: boolean },
 ): Promise<Trip[]> {
   await connection();
+  const localitySearch = from.kind === "locality" || to.kind === "locality";
   const fromStop = endpointStopId(from.cityId);
   const toStop = endpointStopId(to.cityId);
-  if (fromStop && toStop && fromStop !== toStop) {
+  if (!localitySearch && fromStop && toStop && fromStop !== toStop) {
     try {
       await extendShortDepartures(fromStop, toStop, today);
     } catch {
@@ -113,11 +119,37 @@ export async function searchDepartures(
   const added = await withItineraries(
     dated.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
   );
-  const matched = [...sampleTrips.filter((trip) => trip.date === date), ...added].filter((trip) =>
-    itineraryCovers(shownStops(trip), from, to),
-  );
+  const pool = [...sampleTrips.filter((trip) => trip.date === date), ...added];
+  let matched: Trip[];
+  let legs: Map<string, { fromStopId: string; toStopId: string }> | undefined;
+  if (localitySearch) {
+    const geometries = await geometriesForTrips(pool);
+    legs = new Map();
+    matched = [];
+    for (const trip of pool) {
+      const geometry = geometries.get(trip.id);
+      if (!geometry) {
+        continue;
+      }
+      const leg = matchLocalityLeg(geometry, from, to);
+      if (!leg) {
+        continue;
+      }
+      matched.push({ ...trip, passNote: leg.note });
+      legs.set(trip.id, { fromStopId: leg.fromStopId, toStopId: leg.toStopId });
+    }
+    if (options?.demand !== false) {
+      const localityIds = [from, to].flatMap((end) =>
+        end.kind === "locality" && end.localityId ? [end.localityId] : [],
+      );
+      const ip = await clientIp();
+      scheduleLocalityDemand({ localityIds, ip, day: today });
+    }
+  } else {
+    matched = pool.filter((trip) => itineraryCovers(shownStops(trip), from, to));
+  }
   const trips = matched.map((trip) => applySampleLocation(trip, locations)).sort(compareTrips);
-  return attachSearchQuotes(trips, from, to);
+  return attachSearchQuotes(trips, from, to, legs);
 }
 
 /** Public trips in the next 7 days. Does not extend the horizon. */

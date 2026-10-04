@@ -1,12 +1,15 @@
 import { placeById } from "@/lib/places";
 import { shownStops, type ListedStop } from "@/lib/route-stops";
 
-/** A rider search end: a whole place, or one station or village. */
+/** A rider search end: a place, a station, or one locality from the OSM list. */
 export type SearchEnd = {
-  kind: "city" | "stop";
+  kind: "city" | "stop" | "locality";
   cityId: string;
   stopId: string | null;
   label: string;
+  localityId?: string;
+  latitude?: number;
+  longitude?: number;
 };
 
 export function citySearchEnd(cityId: string): SearchEnd | null {
@@ -18,6 +21,9 @@ export function citySearchEnd(cityId: string): SearchEnd | null {
 }
 
 export function searchToken(end: SearchEnd): string {
+  if (end.kind === "locality" && end.localityId) {
+    return end.localityId;
+  }
   return end.kind === "stop" && end.stopId ? end.stopId : end.cityId;
 }
 

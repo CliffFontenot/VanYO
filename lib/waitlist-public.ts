@@ -28,3 +28,13 @@ export type WaitlistRouteGroup = {
   countLabel: string;
   entries: WaitlistEntryView[];
 };
+
+export type ManualWaitlistEntry = WaitlistEntryView & {
+  routeLabel: string;
+};
+
+export type ManualWaitlistGroup = {
+  localityId: string;
+  localityLabel: string;
+  entries: ManualWaitlistEntry[];
+};

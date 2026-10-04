@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
+import { knownStop } from "@/lib/catalog-shared";
 import { query, transaction, type Tx } from "@/lib/db";
 import { formatDateTimeRo } from "@/lib/format";
+import { isLocalityId, localityById } from "@/lib/localities";
 import { placeById } from "@/lib/places";
-import type { WaitlistRouteGroup } from "@/lib/waitlist-public";
+import type { ManualWaitlistGroup, WaitlistRouteGroup } from "@/lib/waitlist-public";
 
-export type { WaitlistEntryView, WaitlistNoticeCode, WaitlistRouteGroup } from "@/lib/waitlist-public";
+export type { ManualWaitlistGroup, WaitlistEntryView, WaitlistNoticeCode, WaitlistRouteGroup } from "@/lib/waitlist-public";
 export { WAITLIST_NOTICES } from "@/lib/waitlist-public";
 
 const SALT_NAME = "waitlist-ip-salt";
@@ -19,12 +21,16 @@ type SaveInput = {
   email: string | null;
   note: string | null;
   ip: string;
+  fromLocalityId?: string | null;
+  toLocalityId?: string | null;
 };
 
 type WaitlistRow = {
   id: string;
   from_place: string;
   to_place: string;
+  from_locality_id: string | null;
+  to_locality_id: string | null;
   phone: string | null;
   email: string | null;
   note: string | null;
@@ -96,11 +102,14 @@ export async function signUpForRoute(input: SaveInput): Promise<"ok" | "rate"> {
     }
     await tx`
       INSERT INTO route_waitlist (
-        id, from_place, to_place, phone, email, note, consent_at, ip_hash, created_at
+        id, from_place, to_place, from_locality_id, to_locality_id,
+        phone, email, note, consent_at, ip_hash, created_at
       ) VALUES (
         ${crypto.randomUUID()},
         ${input.fromId},
         ${input.toId},
+        ${input.fromLocalityId ?? null},
+        ${input.toLocalityId ?? null},
         ${input.phone},
         ${input.email},
         ${input.note},
@@ -152,16 +161,13 @@ export async function listWaitlistGroups(): Promise<WaitlistRouteGroup[]> {
       WHERE created_at < now() - interval '12 months'
     `,
   );
-  const rows = await query(
-    (sql) => sql<WaitlistRow[]>`
-      SELECT id, from_place, to_place, phone, email, note, created_at
-      FROM route_waitlist
-      ORDER BY created_at DESC
-    `,
-  );
+  const rows = await loadWaitlistRows();
   const groups: WaitlistRouteGroup[] = [];
   const byRoute = new Map<string, WaitlistRouteGroup>();
   for (const row of rows) {
+    if (row.from_locality_id || row.to_locality_id) {
+      continue;
+    }
     const key = `${row.from_place}\t${row.to_place}`;
     let group = byRoute.get(key);
     if (!group) {
@@ -188,6 +194,63 @@ export async function listWaitlistGroups(): Promise<WaitlistRouteGroup[]> {
     group.countLabel = group.entries.length === 1 ? "1 înscriere" : `${group.entries.length} înscrieri`;
   }
   return groups;
+}
+
+/** Phone or email rows for a locality. Push cannot reach these, so admin contacts them by hand. */
+export async function listManualWaitlist(): Promise<ManualWaitlistGroup[]> {
+  const rows = await loadWaitlistRows();
+  const groups: ManualWaitlistGroup[] = [];
+  const byLocality = new Map<string, ManualWaitlistGroup>();
+  for (const row of rows) {
+    const ids = [row.from_locality_id, row.to_locality_id].filter((id): id is string => Boolean(id));
+    const seen = new Set<string>();
+    for (const localityId of ids) {
+      if (seen.has(localityId)) {
+        continue;
+      }
+      seen.add(localityId);
+      let group = byLocality.get(localityId);
+      if (!group) {
+        group = {
+          localityId,
+          localityLabel: isLocalityId(localityId) ? (localityById(localityId)?.label ?? localityId) : localityId,
+          entries: [],
+        };
+        byLocality.set(localityId, group);
+        groups.push(group);
+      }
+      group.entries.push({
+        id: row.id,
+        phone: row.phone,
+        email: row.email,
+        note: row.note,
+        createdLabel: formatDateTimeRo(instant(row.created_at)),
+        routeLabel: `${endLabel(row.from_place)} – ${endLabel(row.to_place)}`,
+      });
+    }
+  }
+  return groups;
+}
+
+async function loadWaitlistRows(): Promise<WaitlistRow[]> {
+  return query(
+    (sql) => sql<WaitlistRow[]>`
+      SELECT id, from_place, to_place, from_locality_id, to_locality_id, phone, email, note, created_at
+      FROM route_waitlist
+      ORDER BY created_at DESC
+    `,
+  );
+}
+
+function endLabel(token: string): string {
+  const place = placeById(token);
+  if (place) {
+    return place.name;
+  }
+  if (isLocalityId(token)) {
+    return localityById(token)?.label ?? token;
+  }
+  return knownStop(token)?.name ?? token;
 }
 
 export async function deleteWaitlist(id: string): Promise<boolean> {

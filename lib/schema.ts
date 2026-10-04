@@ -213,6 +213,7 @@ const SQL_MIGRATIONS = [
   { id: "route-waitlist-v1", file: "route-waitlist.sql" },
   { id: "pickup-points-v1", file: "pickup-points.sql" },
   { id: "segment-fares-v1", file: "segment-fares.sql" },
+  { id: "localities-push-v1", file: "localities-push.sql" },
 ] as const;
 
 export async function ensureSchema(sql: Sql): Promise<void> {

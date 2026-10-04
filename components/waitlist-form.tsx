@@ -1,4 +1,5 @@
 import { joinRouteWaitlist } from "@/app/rute/actions";
+import { joinSearchWaitlist } from "@/app/trips/actions";
 import { WAITLIST_NOTICES, type WaitlistNoticeCode } from "@/lib/waitlist-public";
 
 const CONSENT =
@@ -8,10 +9,14 @@ export function WaitlistForm({
   fromId,
   toId,
   notice,
+  mode = "route",
+  date = "",
 }: {
   fromId: string;
   toId: string;
   notice: WaitlistNoticeCode | null;
+  mode?: "route" | "search";
+  date?: string;
 }) {
   const message = notice ? WAITLIST_NOTICES[notice] : null;
   if (message?.tone === "ok") {
@@ -23,7 +28,7 @@ export function WaitlistForm({
   }
 
   return (
-    <form action={joinRouteWaitlist} className="relative mt-6 rounded-3xl border border-line bg-card p-4">
+    <form action={mode === "search" ? joinSearchWaitlist : joinRouteWaitlist} className="relative mt-6 rounded-3xl border border-line bg-card p-4">
       <h2 className="font-display text-2xl leading-none text-pine-deep">Anunță-mă</h2>
       <p className="mt-3 text-sm leading-6 text-muted">Lasă un telefon sau un e-mail.</p>
       {message ? (
@@ -33,6 +38,7 @@ export function WaitlistForm({
       ) : null}
       <input type="hidden" name="from" value={fromId} />
       <input type="hidden" name="to" value={toId} />
+      {mode === "search" ? <input type="hidden" name="date" value={date} /> : null}
       <div className="absolute top-auto left-[-10000px] h-px w-px overflow-hidden" aria-hidden="true">
         <label>
           Website

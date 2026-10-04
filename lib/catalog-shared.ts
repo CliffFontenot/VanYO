@@ -116,6 +116,8 @@ export type Trip = {
   departureId: string | null;
   /** Set on search rows. Absent on the admin list, which keeps the whole-trip price. */
   segment?: TripSegmentQuote;
+  /** How close a searched locality is, and which stop the rider uses. */
+  passNote?: string;
   listingStatus: "public" | "pending" | "rejected";
 };
 

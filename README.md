@@ -26,3 +26,15 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 ```
 
 The CLI prints a signing secret. Store that value as `STRIPE_WEBHOOK_SECRET`. The route accepts only `checkout.session.completed` in test mode. Live mode, Connect, and payouts are refused.
+
+## Localities
+
+Rider search uses `seed/ro-localities.json`, a one-off OpenStreetMap export (ODbL). Localități © OpenStreetMap contributors. The app does not call OpenStreetMap for this list.
+
+## Web push
+
+Driver and rider notifications use Web Push. If any of these is missing, the buttons stay hidden and nothing is sent. Do not commit the values.
+
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`
+- `VAPID_PRIVATE_KEY`
+- `VAPID_SUBJECT` (a `mailto:` address or the https site URL)

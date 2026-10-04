@@ -4,7 +4,7 @@ import { query } from "@/lib/db";
 import { distanceMeters, isLatitude, isLongitude } from "@/lib/phone-position";
 import { LARGEST_PLACE_IDS, placeById } from "@/lib/places";
 import { isInRomania } from "@/lib/romania";
-import { locateOnPath, pathBounds, type LatLng } from "@/lib/route-line";
+import { locateOnPath, pathBounds, simplifyPath, type LatLng } from "@/lib/route-line";
 import { cityForPin, pinPlace } from "@/lib/stop-place";
 import { findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
 
@@ -55,6 +55,8 @@ export type RoadChoice = {
   places: RoadPlace[];
   /** Driving minutes from OSRM. Older cache rows omit it and keep the time in `detail`. */
   minutes?: number;
+  /** Simplified driving line. Older cache rows omit it. */
+  path?: LatLng[];
 };
 
 type OsmPoint = {
@@ -339,6 +341,7 @@ function toRoadChoice(
     detail: formatTravel(line.km, line.minutes),
     places: ranked.slice(0, MAX_PLACES).map((item) => item.place),
     minutes: line.minutes,
+    path: simplifyPath(line.path),
   };
 }
 
@@ -665,6 +668,33 @@ async function writeCache(key: string, payload: OsmPoint[] | RoadChoice[]): Prom
   }
 }
 
+/**
+ * Geometry-only key for a stop pair, used by village matching. Kept apart from "route:" so the
+ * onboarding road list (which also needs villages from Overpass) keeps its own caching rules.
+ */
+export function pathCacheKey(start: LatLng, end: LatLng): string {
+  return roadCacheKey(start, end).replace(/^route:/, "path:");
+}
+
+/**
+ * Store the OSRM driving line for one stop pair (no Overpass). Runs off the request path,
+ * on demand, paced like every OSRM call here, and cached 7 days. Does nothing when already stored.
+ */
+export async function warmRoadPath(start: LatLng, end: LatLng): Promise<void> {
+  if (distanceMeters(start, end) / 1000 > ROAD_MAX_STRAIGHT_KM) {
+    return;
+  }
+  const key = pathCacheKey(start, end);
+  if (await readCached(key, isRoadList)) {
+    return;
+  }
+  const lines = (await driveRoutes(start, end)).filter((line) => line.km <= ROAD_MAX_KM);
+  if (lines.length === 0) {
+    return;
+  }
+  await writeCache(key, lines.slice(0, 3).map((line, index) => toRoadChoice(line, index, [], start, end)));
+}
+
 /** Cache key for one pin pair. Four decimal places, same string the route cache already writes. */
 export function roadCacheKey(start: LatLng, end: LatLng): string {
   const part = (point: LatLng) => `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`;
@@ -779,15 +809,106 @@ function isRoadList(value: unknown): RoadChoice[] | null {
       return null;
     }
     const minutes = typeof item.minutes === "number" && item.minutes > 0 ? Math.round(item.minutes) : minutesFromDetail(item.detail);
+    const path = readCachedPath(item.path);
     roads.push({
       id: item.id,
       title: item.title,
       detail: item.detail,
       places,
       ...(minutes ? { minutes } : {}),
+      ...(path ? { path } : {}),
     });
   }
   return roads;
+}
+
+function readCachedPath(value: unknown): LatLng[] | null {
+  if (!Array.isArray(value) || value.length < 2) {
+    return null;
+  }
+  const path: LatLng[] = [];
+  for (const point of value) {
+    if (!isRecord(point) || typeof point.latitude !== "number" || typeof point.longitude !== "number") {
+      return null;
+    }
+    if (!isLatitude(point.latitude) || !isLongitude(point.longitude)) {
+      return null;
+    }
+    path.push({ latitude: point.latitude, longitude: point.longitude });
+  }
+  return path.length >= 2 ? path : null;
+}
+
+/**
+ * Driving lines already stored for these pin pairs. Does not call OSRM.
+ * A pair with no stored line is omitted; the caller draws straight segments.
+ */
+export async function readCachedRoadPaths(keys: readonly string[]): Promise<Map<string, LatLng[][]>> {
+  const result = new Map<string, LatLng[][]>();
+  if (keys.length === 0) {
+    return result;
+  }
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const key of keys) {
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const memory = osmState().memory.get(key);
+    if (memory && Date.now() - memory.at < CACHE_MS) {
+      const paths = pathsFromRoads(memory.payload);
+      if (paths.length > 0) {
+        result.set(key, paths);
+      }
+      continue;
+    }
+    missing.push(key);
+  }
+  if (missing.length === 0) {
+    return result;
+  }
+  try {
+    const rows = await query(
+      (sql) => sql<{ cache_key: string; payload: unknown }[]>`
+        SELECT cache_key, payload
+        FROM osm_cache
+        WHERE cache_key IN ${sql(missing)}
+          AND fetched_at > now() - interval '7 days'
+      `,
+    );
+    for (const row of rows) {
+      const roads = isRoadList(row.payload);
+      if (!roads) {
+        continue;
+      }
+      osmState().memory.set(row.cache_key, { at: Date.now(), payload: roads });
+      const paths = pathsFromRoads(roads);
+      if (paths.length > 0) {
+        result.set(row.cache_key, paths);
+      }
+    }
+  } catch {
+    console.error("[osm] cache read failed");
+  }
+  return result;
+}
+
+function pathsFromRoads(payload: unknown): LatLng[][] {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  const paths: LatLng[][] = [];
+  for (const item of payload) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const path = readCachedPath(item.path);
+    if (path) {
+      paths.push(path);
+    }
+  }
+  return paths;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

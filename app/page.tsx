@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CITIES } from "@/lib/corridor";
 import { isIsoDate, todayInBucharest } from "@/lib/format";
-import { listPickerChoices, readParam } from "@/lib/search";
+import { LOCALITY_CREDIT } from "@/lib/localities";
+import { listPickerChoices, localityToken, readParam, searchFieldValue } from "@/lib/search";
 import { SearchForm } from "@/components/search-form";
 
 export default async function HomePage(props: PageProps<"/">) {
@@ -10,6 +11,7 @@ export default async function HomePage(props: PageProps<"/">) {
   const from = readParam(params.from);
   const to = readParam(params.to);
   const date = readParam(params.date);
+  const choices = await listPickerChoices();
 
   return (
     <div>
@@ -36,10 +38,12 @@ export default async function HomePage(props: PageProps<"/">) {
       </ol>
       <div className="mt-6">
         <SearchForm
-          choices={await listPickerChoices()}
+          choices={choices}
           defaults={{
-            from: from || "bucharest-militari",
-            to: to || "sinaia",
+            from: searchFieldValue(from || "bucharest-militari", choices),
+            to: searchFieldValue(to || "sinaia", choices),
+            fromId: localityToken(from),
+            toId: localityToken(to),
             date: isIsoDate(date) ? date : today,
           }}
         />
@@ -58,6 +62,7 @@ export default async function HomePage(props: PageProps<"/">) {
           Devino șofer
         </Link>
       </div>
+      <p className="mt-6 text-center text-sm text-muted">{LOCALITY_CREDIT}</p>
     </div>
   );
 }

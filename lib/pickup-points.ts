@@ -5,6 +5,7 @@ import { formatDateTimeRo } from "@/lib/format";
 import { formatWeekdays } from "@/lib/onboarding";
 import { fareCellsForGroups, repointSegmentFares, type FareCell } from "@/lib/segment-fares";
 import { distanceMeters, isLatitude, isLongitude, roundCoordinate } from "@/lib/phone-position";
+import { scheduleRiderServed } from "@/lib/push";
 import { isCityId, placeById, type CityId } from "@/lib/places";
 import { locateOnPath, type LatLng } from "@/lib/route-line";
 import { cleanPickupName, findSamePickup, normalizeStopName, type NamedPin } from "@/lib/stop-name";
@@ -480,15 +481,15 @@ export async function addPickupToDeparture(input: {
   const ipHash = await pickupIpHash(input.ip);
   let failure: string | null = null;
   try {
-    return await transaction(async (tx) => {
+    const saved = await transaction(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-departure-stops:${input.departureId}`}))`;
       const owned = await departureOwned(tx, input.departureId, input.driverId);
       if (!owned) {
-        return { ok: false, error: "Plecarea nu există." };
+        return { ok: false as const, error: "Plecarea nu există." };
       }
       const stops = await departureStopRows(tx, input.departureId);
       if (input.afterPosition >= stops.length - 1) {
-        return { ok: false, error: PICKUP_GAP_ERROR };
+        return { ok: false as const, error: PICKUP_GAP_ERROR };
       }
       const route = stops.flatMap((stop) =>
         stop.latitude === null || stop.longitude === null
@@ -516,8 +517,24 @@ export async function addPickupToDeparture(input: {
       const ids = stops.map((stop) => stop.id);
       ids.splice(input.afterPosition + 1, 0, placed.stop.id);
       await writeDepartureStops(tx, input.departureId, ids);
-      return { ok: true, tripIds: await tripIdsForDepartures(tx, [input.departureId]) };
+      const [status] = await tx<{ review_status: string | null }[]>`
+        SELECT review_status FROM stops WHERE id = ${placed.stop.id}
+      `;
+      const notify =
+        (status?.review_status === null || status?.review_status === "approved") &&
+        placed.stop.latitude !== null &&
+        placed.stop.longitude !== null
+          ? { latitude: placed.stop.latitude, longitude: placed.stop.longitude }
+          : null;
+      return { ok: true as const, tripIds: await tripIdsForDepartures(tx, [input.departureId]), notify };
     });
+    if (!saved.ok) {
+      return saved;
+    }
+    if (saved.notify) {
+      scheduleRiderServed([saved.notify]);
+    }
+    return { ok: true as const, tripIds: saved.tripIds };
   } catch (error) {
     if (failure) {
       return { ok: false, error: failure };
@@ -649,12 +666,12 @@ export async function approvePickup(
   if (correctedName !== null && correctedName.trim().length > 0 && !name) {
     return { ok: false, error: PICKUP_NAME_ERROR };
   }
-  return transaction(async (tx) => {
-    const [row] = await tx<{ id: string }[]>`
-      SELECT id FROM stops WHERE id = ${stopId} AND review_status = 'pending' FOR UPDATE
+  const saved = await transaction(async (tx) => {
+    const [row] = await tx<{ id: string; latitude: number | null; longitude: number | null }[]>`
+      SELECT id, latitude, longitude FROM stops WHERE id = ${stopId} AND review_status = 'pending' FOR UPDATE
     `;
     if (!row) {
-      return { ok: false, error: "Punctul a fost deja decis." };
+      return { ok: false as const, error: "Punctul a fost deja decis." };
     }
     if (name) {
       await tx`
@@ -669,8 +686,16 @@ export async function approvePickup(
         WHERE id = ${stopId}
       `;
     }
-    return { ok: true, tripIds: await tripIdsForStop(tx, stopId) };
+    const pin =
+      row.latitude !== null && row.longitude !== null
+        ? { latitude: row.latitude, longitude: row.longitude }
+        : null;
+    return { ok: true as const, tripIds: await tripIdsForStop(tx, stopId), pin };
   });
+  if (saved.ok && saved.pin) {
+    scheduleRiderServed([saved.pin]);
+  }
+  return saved.ok ? { ok: true as const, tripIds: saved.tripIds } : saved;
 }
 
 export async function rejectPickup(stopId: string): Promise<{ ok: true; tripIds: string[] } | { ok: false; error: string }> {
@@ -701,7 +726,7 @@ export async function mergePickup(
   if (sourceId === targetId) {
     return { ok: false, error: "Nu poți uni un punct cu el însuși." };
   }
-  return transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-pickup-merge:${sourceId}`}))`;
     const [source] = await tx<PinRow[]>`
       SELECT id, city_id, name, name_key, latitude, longitude, review_status, created_by_driver_id
@@ -716,10 +741,10 @@ export async function mergePickup(
       FOR UPDATE
     `;
     if (!source || source.review_status !== "pending") {
-      return { ok: false, error: "Punctul a fost deja decis." };
+      return { ok: false as const, error: "Punctul a fost deja decis." };
     }
     if (!target || !stopIsPublic(target.review_status)) {
-      return { ok: false, error: "Alege un punct aprobat." };
+      return { ok: false as const, error: "Alege un punct aprobat." };
     }
     if (
       source.latitude === null ||
@@ -727,14 +752,14 @@ export async function mergePickup(
       target.latitude === null ||
       target.longitude === null
     ) {
-      return { ok: false, error: "Alege un punct la cel mult 500 m." };
+      return { ok: false as const, error: "Alege un punct la cel mult 500 m." };
     }
     const distance = distanceMeters(
       { latitude: source.latitude, longitude: source.longitude },
       { latitude: target.latitude, longitude: target.longitude },
     );
     if (distance > MERGE_METERS) {
-      return { ok: false, error: "Alege un punct la cel mult 500 m." };
+      return { ok: false as const, error: "Alege un punct la cel mult 500 m." };
     }
     const [endpoint] = await tx<{ id: string }[]>`
       SELECT id FROM trips
@@ -742,7 +767,7 @@ export async function mergePickup(
       LIMIT 1
     `;
     if (endpoint) {
-      return { ok: false, error: "Punctul este capăt de rută și nu poate fi unit." };
+      return { ok: false as const, error: "Punctul este capăt de rută și nu poate fi unit." };
     }
     const tripIds = await tripIdsForStop(tx, sourceId);
     const departureRows = await tx<{ departure_id: string; position: number; stop_id: string }[]>`
@@ -764,7 +789,7 @@ export async function mergePickup(
     const departures = rewriteGroups(departureRows, "departure_id", sourceId, targetId);
     const routes = rewriteGroups(routeRows, "route_id", sourceId, targetId);
     if (departures.some((group) => group.stopIds.length < 2) || routes.some((group) => group.stopIds.length < 2)) {
-      return { ok: false, error: "Unirea ar lăsa ruta fără două opriri." };
+      return { ok: false as const, error: "Unirea ar lăsa ruta fără două opriri." };
     }
     for (const group of departures) {
       await writeDepartureStops(tx, group.ownerId, group.stopIds);
@@ -779,8 +804,25 @@ export async function mergePickup(
     `;
     await repointSegmentFares(tx, sourceId, targetId);
     await tx`DELETE FROM stops WHERE id = ${sourceId}`;
-    return { ok: true, tripIds };
+    const pins = [pinOf(source.latitude, source.longitude), pinOf(target.latitude, target.longitude)].filter(
+      (pin): pin is { latitude: number; longitude: number } => pin !== null,
+    );
+    return { ok: true as const, tripIds, pins };
   });
+  if (saved.ok) {
+    scheduleRiderServed(saved.pins);
+  }
+  return saved.ok ? { ok: true as const, tripIds: saved.tripIds } : saved;
+}
+
+function pinOf(
+  latitude: number | null,
+  longitude: number | null,
+): { latitude: number; longitude: number } | null {
+  if (latitude === null || longitude === null) {
+    return null;
+  }
+  return { latitude, longitude };
 }
 
 const PICKUP_ROLLBACK = "Pickup save rolled back.";

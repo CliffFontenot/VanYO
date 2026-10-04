@@ -46,6 +46,7 @@ export function TripCard({
           </p>
         </div>
         <TripRoute trip={trip} />
+        {trip.passNote ? <p className="mt-3 text-sm leading-6 break-words">{trip.passNote}</p> : null}
         <p className="mt-4 text-sm font-semibold">{trip.operator}</p>
         <p className="mt-1 text-sm text-muted">{formatSeats(trip.seatsLeft)}</p>
         {waiting.length > 0 ? (

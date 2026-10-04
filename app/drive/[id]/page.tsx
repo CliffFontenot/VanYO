@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DriveGate } from "@/components/drive-gate";
+import { PushToggle } from "@/components/push-toggle";
 import { DriveLinks } from "@/components/drive-links";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { ReviewMark } from "@/components/review-mark";
@@ -21,6 +22,7 @@ import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
 import { driverPendingStopIds } from "@/lib/pickup-points";
 import { phoneOrigin } from "@/lib/phone-origin";
+import { pushPublicConfig } from "@/lib/push";
 import { readRiderReports } from "@/lib/reports";
 import { nextListedStop, shownStops } from "@/lib/route-stops";
 import { readRunStates, runForTrip } from "@/lib/run-state";
@@ -201,6 +203,7 @@ export default async function DrivePage(props: DrivePageProps) {
       <p className="mt-2 text-sm leading-6 text-muted">
         Locația se oprește dacă ecranul se închide. Aplicația de telefon va repara asta.
       </p>
+      {signedDriverId ? <PushToggle mode="driver" publicKey={pushPublicConfig()?.publicKey ?? null} /> : null}
       {access === "unprotected" ? <UnprotectedNotice /> : null}
       <DriveLinks
         riderUrl={`${origin}/trips/${trip.id}`}

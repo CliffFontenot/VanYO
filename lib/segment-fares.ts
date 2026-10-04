@@ -14,6 +14,7 @@ import {
 } from "@/lib/segment-fare-math";
 import { occupancyOn, seatHoldsForTrip, seatsLeftOn, type SeatHold } from "@/lib/segment-seats";
 import { PAID_STATUS, TEST_PAYMENT_LABEL } from "@/lib/test-payment";
+import { legForListedTrip } from "@/lib/locality-match";
 import { segmentStopIds, type SearchEnd } from "@/lib/trip-match";
 
 export {
@@ -122,7 +123,12 @@ export async function pairQuotes(trip: Trip, capacity: number): Promise<PairQuot
 }
 
 /** Search rows: fare and free seats for the pair the rider asked for. The full-trip price stays on `priceRon`. */
-export async function attachSearchQuotes(trips: readonly Trip[], from: SearchEnd, to: SearchEnd): Promise<Trip[]> {
+export async function attachSearchQuotes(
+  trips: readonly Trip[],
+  from: SearchEnd,
+  to: SearchEnd,
+  legs?: ReadonlyMap<string, { fromStopId: string; toStopId: string }>,
+): Promise<Trip[]> {
   if (trips.length === 0) {
     return [];
   }
@@ -140,7 +146,7 @@ export async function attachSearchQuotes(trips: readonly Trip[], from: SearchEnd
   return trips.map((trip, index) => {
     const cells = cellsByTrip[index] ?? [];
     const stops = shownStops(trip);
-    const matched = segmentStopIds(stops, from, to);
+    const matched = legs?.get(trip.id) ?? segmentStopIds(stops, from, to);
     const cell = matched ? cells.find((item) => item.fromStopId === matched.fromStopId && item.toStopId === matched.toStopId) : undefined;
     const stopIds = stops.map((stop) => stop.id);
     const holds = seatHoldsForTrip(trip.id, trip.date, payments, boardings);
@@ -164,31 +170,49 @@ export async function attachSearchQuotes(trips: readonly Trip[], from: SearchEnd
   });
 }
 
+export type ResolvedSegment = {
+  fromStopId: string;
+  toStopId: string;
+  fromName: string;
+  toName: string;
+  note: string | null;
+};
+
 /** URL `from` / `to`, or the whole trip when the pair is missing or not on this itinerary. */
-export async function resolveTripSegment(
-  trip: Trip,
-  fromRaw: string,
-  toRaw: string,
-): Promise<{ fromStopId: string; toStopId: string; fromName: string; toName: string }> {
+export async function resolveTripSegment(trip: Trip, fromRaw: string, toRaw: string): Promise<ResolvedSegment> {
   const stops = shownStops(trip);
   const first = stops[0];
   const last = stops[stops.length - 1];
-  const whole = {
+  const whole: ResolvedSegment = {
     fromStopId: first?.id ?? trip.fromStopId,
     toStopId: last?.id ?? trip.toStopId,
     fromName: first?.name ?? trip.fromStopName,
     toName: last?.name ?? trip.toStopName,
+    note: null,
   };
   if (!fromRaw.trim() || !toRaw.trim() || stops.length < 2) {
     return whole;
   }
   const direct = directSegment(stops, fromRaw.trim(), toRaw.trim());
   if (direct) {
-    return direct;
+    return { ...direct, note: null };
   }
   const [fromEnd, toEnd] = await Promise.all([resolveSearchEnd(fromRaw), resolveSearchEnd(toRaw)]);
   if (!fromEnd || !toEnd) {
     return whole;
+  }
+  if (fromEnd.kind === "locality" || toEnd.kind === "locality") {
+    const leg = await legForListedTrip(trip, fromEnd, toEnd);
+    if (!leg) {
+      return whole;
+    }
+    return {
+      fromStopId: leg.fromStopId,
+      toStopId: leg.toStopId,
+      fromName: leg.fromName,
+      toName: leg.toName,
+      note: leg.note,
+    };
   }
   const matched = segmentStopIds(stops, fromEnd, toEnd);
   if (!matched) {
@@ -204,6 +228,7 @@ export async function resolveTripSegment(
     toStopId: toStop.id,
     fromName: fromStop.name,
     toName: toStop.name,
+    note: null,
   };
 }
 

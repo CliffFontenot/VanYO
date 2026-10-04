@@ -108,6 +108,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       <p className="mt-1 text-lg font-semibold">
         {route.map((stop) => stop.name).join(" → ")}
       </p>
+      {segment.note ? <p className="mt-2 text-sm leading-6 break-words">{segment.note}</p> : null}
       <p className="mt-1 text-muted capitalize">{formatDateRo(trip.date)}</p>
       {status.riderReported ? (
         <p className="mt-2 text-sm leading-6 text-muted">{RIDER_REPORT_NOTE}</p>

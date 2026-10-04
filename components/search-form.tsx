@@ -1,7 +1,7 @@
 "use client";
 
 import Form from "next/form";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { labelForChoice, PlaceField } from "@/components/place-field";
 import { OPERATOR_LABEL, SAMPLE_LABEL } from "@/lib/trips";
 import type { PickerChoice } from "@/lib/picker-choice";
@@ -10,6 +10,8 @@ export type SearchDefaults = {
   from: string;
   to: string;
   date: string;
+  fromId?: string;
+  toId?: string;
 };
 
 export function SearchForm({
@@ -21,12 +23,22 @@ export function SearchForm({
 }) {
   const [from, setFrom] = useState(labelForChoice(defaults.from, choices) || "București");
   const [to, setTo] = useState(labelForChoice(defaults.to, choices) || "Sinaia");
+  const [fromId, setFromId] = useState(defaults.fromId ?? "");
+  const [toId, setToId] = useState(defaults.toId ?? "");
   const [date, setDate] = useState(defaults.date);
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function swapCities() {
     setFrom(to);
     setTo(from);
+    setFromId(toId);
+    setToId(fromId);
     setError(null);
   }
 
@@ -42,17 +54,21 @@ export function SearchForm({
       }}
     >
       <div className="grid gap-4">
+        {ready ? <input type="hidden" name="fromId" value={fromId} /> : null}
         <PlaceField
           id="from"
           name="from"
           label="De unde"
           choices={choices}
           value={from}
+          suggest
           required
           onChange={(value) => {
             setFrom(value);
+            setFromId("");
             setError(null);
           }}
+          onPick={(id) => setFromId(id ?? "")}
         />
 
         <div className="flex justify-center">
@@ -65,17 +81,21 @@ export function SearchForm({
           </button>
         </div>
 
+        {ready ? <input type="hidden" name="toId" value={toId} /> : null}
         <PlaceField
           id="to"
           name="to"
           label="Până unde"
           choices={choices}
           value={to}
+          suggest
           required
           onChange={(value) => {
             setTo(value);
+            setToId("");
             setError(null);
           }}
+          onPick={(id) => setToId(id ?? "")}
         />
 
         <div>
