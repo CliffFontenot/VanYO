@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
 
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 export const OG_LOCALE = "ro_RO";
-export const SITE_NAME = "Drum Bun";
 
-export const HOME_DESCRIPTION =
-  "O călătorie bună. Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.";
+export { BRAND_NAME as SITE_NAME };
+
+export const HOME_DESCRIPTION = `${BRAND_TAGLINE}. Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.`;
 
 type ShareImage = {
   url: string;
@@ -28,7 +29,7 @@ export function shareMetadata(input: {
     openGraph: {
       title: input.title,
       description: input.description,
-      siteName: SITE_NAME,
+      siteName: BRAND_NAME,
       locale: OG_LOCALE,
       type: "website",
       ...(images ? { images } : {}),

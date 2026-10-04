@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-paper: #f4efe4;
-  --color-ink: #1c1712;
-  --color-pine: #1b4332;
-  --color-pine-deep: #10281e;
-  --color-gold: #8a5e16;
-  --color-card: #fffaf3;
-  --color-line: #e4d6c3;
-  --color-muted: #5c534a;
+  --color-brand: #b5179e;
+  --color-brand-deep: #6b0d5e;
+  --color-paper: #fff2fa;
+  --color-card: #ffffff;
+  --color-ink: #1e1433;
+  --color-muted: #6b5468;
+  --color-line: #ebd3e4;
+  --color-accent: #ffd23f;
   --color-danger: #8c342c;
-  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -23,9 +23,99 @@ body {
   color: var(--color-ink);
 }
 
+/* Archivo ExtraBold for display type, with room for Romanian diacritics and long place names. */
+h1.font-display,
+h2.font-display {
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-deep);
+  outline-offset: 2px;
+}
+
+.search-submit:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--color-accent);
+}
+
 input[type="date"],
 input[type="time"] {
   min-height: 3rem;
+}
+
+.db-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  background: #b5179e;
+  pointer-events: none;
+  animation: db-splash-out 0.25s ease 0.75s forwards;
+}
+
+.db-splash-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.db-splash-stage img {
+  width: 168px;
+  height: 102px;
+  transform: translateX(-110vw);
+  animation: db-splash-van 0.55s cubic-bezier(0.2, 0.8, 0.25, 1) forwards;
+}
+
+.db-splash-road {
+  width: 100vw;
+  height: 4px;
+  margin-top: 10px;
+  background: repeating-linear-gradient(90deg, #fff 0 22px, transparent 22px 40px);
+  opacity: 0.85;
+}
+
+.db-splash-name {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-archivo), Archivo, sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: db-splash-name 0.3s ease 0.35s forwards;
+}
+
+@keyframes db-splash-van {
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes db-splash-name {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes db-splash-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-splash {
+    display: none;
+  }
 }
 
 @page {
@@ -91,10 +181,22 @@ input[type="time"] {
 .sticker-card {
   display: flex;
   flex-direction: column;
-  border: 2px solid #1c1712;
+  border: 2px solid var(--color-ink);
   background: #fff;
-  color: #1c1712;
+  color: var(--color-ink);
   padding: 5mm;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.sticker-strip {
+  margin: -5mm -5mm 4mm;
+  padding: 2.5mm 5mm;
+  background: var(--color-accent);
+  color: var(--color-ink);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .sticker-a6 .sticker-card {
@@ -115,6 +217,7 @@ input[type="time"] {
   max-width: 100%;
   height: auto;
   margin-inline: auto;
+  background: #fff;
 }
 
 .sticker-a5 .sticker-qr svg {

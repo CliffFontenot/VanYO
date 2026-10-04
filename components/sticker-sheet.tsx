@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { PrintButton } from "@/components/print-button";
+import { BRAND_NAME } from "@/lib/brand";
 
 export type StickerView = {
   key: string;
@@ -25,8 +27,8 @@ export function StickerSheet({ stickers }: { stickers: StickerView[] }) {
       {/* Chrome ignores the size of a named page and has no A6 keyword, so the sheet sets the default page in mm. */}
       <style>{size === "a6" ? PAGE_A6 : PAGE_A5}</style>
       <div className="print:hidden">
-        <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
-        <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Autocolante</h1>
+        <p className="text-sm font-semibold tracking-wide text-brand uppercase">Șofer</p>
+        <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight text-brand-deep">Autocolante</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
           Un autocolant pentru fiecare sens. Alege A6 sau A5, apoi printează.
         </p>
@@ -43,12 +45,23 @@ export function StickerSheet({ stickers }: { stickers: StickerView[] }) {
       <div className="mt-6 flex flex-col gap-6 print:mt-0 print:gap-0">
         {stickers.map((sticker) => (
           <article key={sticker.key} className="sticker-card">
-            <p className="text-sm font-semibold tracking-[0.18em] text-gold uppercase">Drum Bun</p>
-            <h2 className="mt-2 font-display text-3xl leading-none text-pine-deep">Scanează și rezervă</h2>
-            <p className="mt-3 text-sm font-semibold tracking-wide text-pine uppercase">
-              {sticker.directionLabel}
+            <p className="sticker-strip">
+              {sticker.directionLabel} · {sticker.priceLabel}
             </p>
-            <p className="mt-1 text-xl font-semibold leading-tight text-ink">
+            <div className="flex items-center gap-2">
+              <Image
+                src="/brand/symbol-van.svg"
+                width={44}
+                height={27}
+                alt=""
+                aria-hidden
+                unoptimized
+                className="h-[27px] w-11 shrink-0"
+              />
+              <p className="font-display text-lg font-extrabold tracking-tight text-brand uppercase">{BRAND_NAME}</p>
+            </div>
+            <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-brand-deep">Scanează și rezervă</h2>
+            <p className="mt-3 text-xl font-semibold leading-tight break-words text-ink">
               {sticker.fromName} → {sticker.toName}
             </p>
             <ul className="mt-3 flex flex-col gap-0.5 text-sm leading-5">
@@ -59,8 +72,7 @@ export function StickerSheet({ stickers }: { stickers: StickerView[] }) {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-lg font-semibold tabular-nums text-pine-deep">{sticker.priceLabel}</p>
-            {sticker.plate ? <p className="mt-1 text-base font-semibold">{sticker.plate}</p> : null}
+            {sticker.plate ? <p className="mt-3 text-base font-semibold">{sticker.plate}</p> : null}
             <div
               className="sticker-qr mt-4"
               role="img"
@@ -90,8 +102,8 @@ function SizeButton({
       onClick={onClick}
       className={
         pressed
-          ? "inline-flex h-12 items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper"
-          : "inline-flex h-12 items-center justify-center rounded-xl border border-line bg-card text-base font-semibold text-pine"
+          ? "inline-flex h-12 items-center justify-center rounded-xl bg-brand text-base font-semibold text-white"
+          : "inline-flex h-12 items-center justify-center rounded-xl border border-line bg-card text-base font-semibold text-brand"
       }
     >
       {children}

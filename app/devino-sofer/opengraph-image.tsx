@@ -1,6 +1,7 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { BrandShareCard, OG_CONTENT_TYPE, OG_SIZE, cardResponse } from "@/lib/og";
 
-export const alt = "Devino șofer pe Drum Bun.";
+export const alt = `Devino șofer pe ${BRAND_NAME}.`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 

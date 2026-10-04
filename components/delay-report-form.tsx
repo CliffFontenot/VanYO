@@ -14,7 +14,7 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
       action={formAction}
       className="mt-4 rounded-3xl border border-line bg-card p-4"
     >
-      <h2 className="font-display text-2xl leading-none text-pine-deep">
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">
         Raportează întârzierea
       </h2>
       <p className="mt-3 text-sm leading-6 text-muted">{RIDER_REPORT_NOTE}</p>
@@ -31,7 +31,7 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
               name="delay"
               value={option.value}
               required
-              className="size-4 accent-pine"
+              className="size-4 accent-brand"
             />
             {option.label}
           </label>
@@ -43,14 +43,14 @@ export function DelayReportForm({ tripId }: { tripId: string }) {
         </p>
       ) : null}
       {state.saved ? (
-        <p role="status" className="mt-3 text-sm font-medium text-pine">
+        <p role="status" className="mt-3 text-sm font-medium text-brand">
           Raportul a fost salvat.
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+        className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Raportează întârzierea"}
       </button>

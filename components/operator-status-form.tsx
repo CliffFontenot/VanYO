@@ -41,8 +41,8 @@ export function OperatorStatusForm({
                 aria-pressed={active}
                 className={
                   active
-                    ? "h-10 rounded-xl bg-pine px-3 text-sm font-semibold text-paper"
-                    : "h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-pine"
+                    ? "h-10 rounded-xl bg-brand px-3 text-sm font-semibold text-white"
+                    : "h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-brand"
                 }
               >
                 {option.label}

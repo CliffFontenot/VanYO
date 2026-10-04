@@ -22,8 +22,8 @@ export default async function DevinoSoferPage(props: {
 
   return (
     <section>
-      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Devino șofer</h1>
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">Șofer</p>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Devino șofer</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         Rute din România. Primele rute sunt pe coridorul București – Ploiești – Sinaia. Ruta intră la căutare după aprobare.
       </p>

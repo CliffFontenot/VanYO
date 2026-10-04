@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { RunCode } from "@/lib/run";
 import type { OperatorStatusCode, TripStatus } from "@/lib/trip-status";
 
@@ -71,7 +72,7 @@ export function whatsAppShareUrl(absoluteUrl: string): string | null {
   if (!/^https?:\/\/[^\s]+$/.test(absoluteUrl)) {
     return null;
   }
-  const text = `Urmărește cursa mea Drum Bun: ${absoluteUrl}`;
+  const text = `Urmărește cursa mea ${BRAND_NAME}: ${absoluteUrl}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 

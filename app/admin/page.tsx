@@ -50,9 +50,9 @@ export default async function AdminPage() {
 
   return (
     <section>
-      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Admin</p>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Administrare</h1>
-      <p className="mt-3 text-sm font-semibold text-pine">{pickupCountLabel(pickups.length)}</p>
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Administrare</h1>
+      <p className="mt-3 text-sm font-semibold text-brand">{pickupCountLabel(pickups.length)}</p>
       <p className="mt-3 text-sm leading-6 text-muted">
         Fără conturi. Plățile sunt TEST și nu încasează bani.
       </p>

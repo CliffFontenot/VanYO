@@ -70,7 +70,7 @@ export function TripPosition({
     return (
       <>
         <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Locație live</h2>
           <p className="mt-3 text-lg font-semibold">Cursa s-a încheiat</p>
           {fix ? (
             <>
@@ -91,7 +91,7 @@ export function TripPosition({
     return (
       <>
         <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Locație live</h2>
           <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
         </section>
         {locationUrl ? <LiveLocation url={locationUrl} /> : null}
@@ -104,7 +104,7 @@ export function TripPosition({
     return (
       <>
         <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Locație live">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Locație live</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Locație live</h2>
           {fresh ? (
             <p className="mt-3 text-lg font-semibold">Autobuzul este în curs</p>
           ) : (

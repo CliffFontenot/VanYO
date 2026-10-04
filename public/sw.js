@@ -1,4 +1,4 @@
-/* Drum Bun web push. Shows a notification and opens its path. */
+/* Shows a notification and opens its path. Title fallback is BRAND_NAME in lib/brand.ts (this file cannot import it). */
 self.addEventListener("push", function (event) {
   var title = "Drum Bun";
   var body = "";

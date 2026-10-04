@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/status-pill";
 import { TripPosition } from "@/components/trip-position";
 import { TripRoute } from "@/components/trip-route";
 import { WaitingCounts } from "@/components/waiting-counts";
+import { BRAND_NAME } from "@/lib/brand";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
 import { fareFor, pairQuotes, resolveTripSegment } from "@/lib/segment-fares";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
@@ -36,7 +37,7 @@ export async function generateMetadata(
   if (!trip) {
     return shareMetadata({
       title: "Cursă negăsită",
-      description: "Cursa nu este pe Drum Bun.",
+      description: `Cursa nu este pe ${BRAND_NAME}.`,
     });
   }
   const segment = await resolveTripSegment(trip, readParam(search.from), readParam(search.to));
@@ -89,12 +90,12 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       {referralCode ? <RememberReferral code={referralCode} /> : null}
       <Link
         href={resultsHref}
-        className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+        className="text-sm font-semibold text-brand underline-offset-2 hover:underline"
       >
         Înapoi la curse
       </Link>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-4xl leading-none text-pine-deep">Cursă</h1>
+        <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Cursă</h1>
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={status} />
           {status.minutesLabel ? (
@@ -133,13 +134,13 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-4 text-sm">
           <div>
             <dt className="text-muted">Preț</dt>
-            <dd className="mt-1 font-display text-2xl tabular-nums text-pine-deep">
+            <dd className="mt-1 inline-flex rounded-full bg-accent px-3 py-1 font-display font-extrabold tracking-tight text-2xl tabular-nums text-ink">
               <SegmentPriceText />
             </dd>
           </div>
           <div>
             <dt className="text-muted">Locuri libere</dt>
-            <dd className="mt-1 text-base font-semibold">
+            <dd className="mt-1 inline-flex rounded-full bg-accent px-3 py-1 text-base font-semibold text-ink">
               <SegmentSeatsText />
             </dd>
           </div>
@@ -179,7 +180,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         referralCode={referralCode}
       />
       </SegmentChoiceProvider>
-      <p className="mt-4 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-6 text-ink">
+      <p className="mt-4 rounded-2xl bg-accent/30 px-4 py-3 text-sm leading-6 text-ink">
         Acestea sunt date {trip.label}.{" "}
         {stripeEnabled
           ? "Plata Stripe este TEST MODE și nu este o încasare live."
@@ -191,7 +192,7 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         Ești șoferul?{" "}
         <Link
           href={`/drive/${trip.id}`}
-          className="font-semibold text-pine underline underline-offset-2"
+          className="font-semibold text-brand underline underline-offset-2"
         >
           Deschide pagina de condus
         </Link>

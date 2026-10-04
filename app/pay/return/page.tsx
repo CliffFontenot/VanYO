@@ -38,8 +38,8 @@ export default async function PayReturnPage(props: {
 
   return (
     <article>
-      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Plată</p>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Întoarcere din Stripe</h1>
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">Plată</p>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Întoarcere din Stripe</h1>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <TestBadge />
         <TestModeBadge />
@@ -48,7 +48,7 @@ export default async function PayReturnPage(props: {
         TEST MODE. Suma este verificată la Stripe. Browserul nu stabilește prețul.
       </p>
       {result.paid && result.amountRon !== null && result.paidAt ? (
-        <p role="status" className="mt-4 text-sm font-medium text-pine">
+        <p role="status" className="mt-4 text-sm font-medium text-brand">
           Achitat (test) · {formatRon(result.amountRon)} · {formatDateTimeRo(result.paidAt)}
         </p>
       ) : (
@@ -64,7 +64,7 @@ export default async function PayReturnPage(props: {
       ) : null}
       <Link
         href={result.returnHref}
-        className="mt-6 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
+        className="mt-6 inline-block text-sm font-semibold text-brand underline-offset-2 hover:underline"
       >
         {result.returnLabel}
       </Link>

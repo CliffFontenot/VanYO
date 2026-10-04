@@ -29,7 +29,7 @@ const PLACE_CHOICES: readonly PickerChoice[] = PLACES.map((place) => ({
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
 const primaryClassName =
-  "mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60";
+  "mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60";
 const quietClassName =
   "mt-3 h-12 w-full rounded-xl border border-line bg-paper text-base font-semibold text-ink hover:bg-card disabled:opacity-60";
 
@@ -330,7 +330,7 @@ function matchingStop(
 
 function choiceClass(selected: boolean): string {
   return selected
-    ? "min-h-14 w-full rounded-2xl bg-pine px-4 py-3 text-left text-base font-semibold text-paper"
+    ? "min-h-14 w-full rounded-2xl bg-brand px-4 py-3 text-left text-base font-semibold text-white"
     : "min-h-14 w-full rounded-2xl border border-line bg-paper px-4 py-3 text-left text-base font-semibold text-ink";
 }
 
@@ -1107,7 +1107,7 @@ function DepartureCard({
           {localError}
         </p>
       ) : null}
-      {!localError && localNote ? <p className="mt-3 text-sm leading-6 text-pine">{localNote}</p> : null}
+      {!localError && localNote ? <p className="mt-3 text-sm leading-6 text-brand">{localNote}</p> : null}
 
       <fieldset className="mt-4" disabled={pending}>
         <legend className="text-sm font-semibold">Zile</legend>
@@ -1128,7 +1128,7 @@ function DepartureCard({
                 }}
                 className={
                   selected
-                    ? "h-10 rounded-xl bg-pine px-3 text-sm font-semibold text-paper"
+                    ? "h-10 rounded-xl bg-brand px-3 text-sm font-semibold text-white"
                     : "h-10 rounded-xl border border-line bg-card px-3 text-sm font-semibold"
                 }
               >

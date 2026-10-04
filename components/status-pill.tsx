@@ -1,8 +1,8 @@
 import type { TripStatus } from "@/lib/trip-status";
 
 const PILL_CLASS: Record<TripStatus["code"], string> = {
-  "on-time": "bg-pine/10 text-pine",
-  delayed: "bg-gold/20 text-pine-deep",
+  "on-time": "bg-brand/10 text-brand",
+  delayed: "bg-accent/35 text-ink",
   cancelled: "bg-danger/10 text-danger",
 };
 

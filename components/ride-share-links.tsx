@@ -15,7 +15,7 @@ export function RideShareLinks({
       <Link
         href={path}
         prefetch={false}
-        className="inline-flex h-12 items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+        className="inline-flex h-12 items-center justify-center rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
       >
         Urmărește cursa
       </Link>
@@ -24,7 +24,7 @@ export function RideShareLinks({
           href={whatsapp}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-12 items-center justify-center rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep"
+          className="inline-flex h-12 items-center justify-center rounded-xl border border-accent bg-card text-base font-semibold text-brand-deep"
         >
           Trimite pe WhatsApp
         </a>

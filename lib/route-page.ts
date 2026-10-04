@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { BRAND_NAME } from "@/lib/brand";
 import { listPublicTripsInWindow, searchDepartures } from "@/lib/departures";
 import { SAMPLE_WINDOW_DAYS, type Trip } from "@/lib/catalog-shared";
 import { addDays, todayInBucharest } from "@/lib/format";
@@ -175,7 +176,7 @@ export function routeStructuredData(input: {
     {
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Drum Bun", item: `${input.origin}/` },
+        { "@type": "ListItem", position: 1, name: BRAND_NAME, item: `${input.origin}/` },
         { "@type": "ListItem", position: 2, name: "Rute", item: `${input.origin}/rute` },
         { "@type": "ListItem", position: 3, name: label, item: canonical },
       ],

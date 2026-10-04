@@ -430,7 +430,7 @@ function StartGpsButton({ tracking }: { tracking: PhoneTracking }) {
     <button
       type="button"
       onClick={tracking.beginTracking}
-      className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine px-3 text-base font-semibold text-paper hover:bg-pine-deep"
+      className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand px-3 text-base font-semibold text-white hover:bg-brand-deep"
     >
       Pornește GPS-ul
     </button>

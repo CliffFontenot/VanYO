@@ -141,7 +141,7 @@ export default async function DriveSheetPage(props: SheetPageProps) {
     <section>
       <Link
         href={`/drive/${trip.id}`}
-        className="no-print text-sm font-semibold text-pine underline-offset-2 hover:underline print:hidden"
+        className="no-print text-sm font-semibold text-brand underline-offset-2 hover:underline print:hidden"
       >
         Înapoi la cursă
       </Link>

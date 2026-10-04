@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { BRAND_NAME } from "@/lib/brand";
 import { driveDeniedMessage } from "@/lib/drive-access";
 import {
   cleanOcasieName,
@@ -213,7 +214,7 @@ async function payOcasieWithStripe(
 
   const opened = await openStripeCheckout({
     payment: draft.payment,
-    productName: "Ocazie Drum Bun",
+    productName: `Ocazie ${BRAND_NAME}`,
     cancelPath: `/ocasie/${ocasieId}?plata=anulata`,
   });
   if (!opened.ok) {

@@ -1,40 +1,92 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { ReactElement } from "react";
+import {
+  BRAND_NAME,
+  COLOR_ACCENT,
+  COLOR_BRAND,
+  COLOR_BRAND_DEEP,
+  COLOR_INK,
+  COLOR_PAPER,
+} from "@/lib/brand";
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 export const OG_CONTENT_TYPE = "image/png";
 
-const PAPER = "#f4efe4";
-const INK = "#1c1712";
-const PINE = "#1b4332";
-const PINE_DEEP = "#10281e";
-const GOLD = "#8a5e16";
-const CARD = "#fffaf3";
-const FONT = "Source Sans 3";
+const DISPLAY = "Archivo";
+const BODY = "Atkinson Hyperlegible";
+const WHITE = "#FFFFFF";
 
-// The default OG font has no Latin Extended, so ș ț ă â î would render blank.
-const cardFontData = readFile(join(process.cwd(), "assets/fonts/SourceSans3-Regular.ttf")).then(
-  (buffer) => {
+const displayType = {
+  fontFamily: DISPLAY,
+  fontWeight: 800 as const,
+};
+
+const bodyType = {
+  fontFamily: BODY,
+  fontWeight: 400 as const,
+};
+
+function loadFont(file: string): Promise<ArrayBuffer> {
+  return readFile(join(process.cwd(), "assets/fonts", file)).then((buffer) => {
     const copy = new ArrayBuffer(buffer.byteLength);
     new Uint8Array(copy).set(buffer);
     return copy;
-  },
-);
+  });
+}
+
+const cardFonts = Promise.all([
+  loadFont("Archivo-ExtraBold.ttf"),
+  loadFont("AtkinsonHyperlegible-Regular.ttf"),
+  loadFont("AtkinsonHyperlegible-Bold.ttf"),
+]);
+
+let vanData: { white: string; pink: string } | null = null;
+
+/** Read each van PNG once per process and embed it as a data URI. */
+function vanSrc(tone: "white" | "pink"): string {
+  if (!vanData) {
+    const uri = (file: string) => {
+      const buffer = readFileSync(join(process.cwd(), "assets/brand", file));
+      return `data:image/png;base64,${buffer.toString("base64")}`;
+    };
+    vanData = { white: uri("van-white.png"), pink: uri("van-pink.png") };
+  }
+  return vanData[tone];
+}
+
+function Van({ tone }: { tone: "white" | "pink" }) {
+  return (
+    // Satori paints a plain img. next/image cannot render inside ImageResponse.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={vanSrc(tone)}
+      width={118}
+      height={72}
+      alt=""
+      style={{ width: 118, height: 72 }}
+    />
+  );
+}
 
 export async function cardResponse(element: ReactElement): Promise<ImageResponse> {
-  const data = await cardFontData;
+  const [archivo, atkinson, atkinsonBold] = await cardFonts;
   return new ImageResponse(element, {
     ...OG_SIZE,
-    fonts: [{ name: FONT, data, weight: 400, style: "normal" }],
+    fonts: [
+      { name: DISPLAY, data: archivo, weight: 800, style: "normal" },
+      { name: BODY, data: atkinson, weight: 400, style: "normal" },
+      { name: BODY, data: atkinsonBold, weight: 700, style: "normal" },
+    ],
     // Chat apps fetch a card once per share. A short public cache keeps repeat renders off the server.
     headers: { "Cache-Control": "public, max-age=600, s-maxage=600, stale-while-revalidate=3600" },
   });
 }
 
 export function BrandShareCard({
-  kicker = "Drum Bun",
+  kicker,
   headline,
   lede = "România · primele rute: București, Ploiești, Sinaia",
 }: {
@@ -42,6 +94,7 @@ export function BrandShareCard({
   headline: string;
   lede?: string;
 }) {
+  const showKicker = Boolean(kicker && kicker !== BRAND_NAME);
   return (
     <div
       style={{
@@ -50,20 +103,65 @@ export function BrandShareCard({
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
-        backgroundColor: PINE_DEEP,
-        color: PAPER,
-        padding: "72px 80px",
-        fontFamily: FONT,
+        backgroundColor: COLOR_BRAND,
+        color: WHITE,
+        padding: "64px 72px",
+        ...bodyType,
       }}
     >
-      <div style={{ display: "flex", fontSize: 28, letterSpacing: 4, color: PAPER, textTransform: "uppercase" }}>
-        {kicker}
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <Van tone="white" />
+        <div
+          style={{
+            display: "flex",
+            marginLeft: 24,
+            fontSize: 40,
+            letterSpacing: 2,
+            textTransform: "uppercase",
+            color: WHITE,
+            ...displayType,
+          }}
+        >
+          {BRAND_NAME}
+        </div>
       </div>
-      <div style={{ display: "flex", marginTop: 28, fontSize: 84, lineHeight: 1.05, color: PAPER }}>
+      {showKicker ? (
+        <div
+          style={{
+            display: "flex",
+            marginTop: 28,
+            fontSize: 24,
+            letterSpacing: 3,
+            textTransform: "uppercase",
+            color: WHITE,
+          }}
+        >
+          {kicker}
+        </div>
+      ) : null}
+      <div
+        style={{
+          display: "flex",
+          marginTop: 24,
+          fontSize: headlineSize(headline),
+          lineHeight: 1.05,
+          color: WHITE,
+          ...displayType,
+        }}
+      >
         {headline}
       </div>
-      <div style={{ display: "flex", width: 120, height: 8, marginTop: 36, backgroundColor: GOLD, borderRadius: 4 }} />
-      <div style={{ display: "flex", marginTop: 28, fontSize: 36, color: PAPER }}>{lede}</div>
+      <div
+        style={{
+          display: "flex",
+          width: 128,
+          height: 8,
+          marginTop: 28,
+          backgroundColor: COLOR_ACCENT,
+          borderRadius: 4,
+        }}
+      />
+      <div style={{ display: "flex", marginTop: 24, fontSize: 32, color: WHITE }}>{lede}</div>
     </div>
   );
 }
@@ -92,53 +190,21 @@ export function TripShareCard({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        backgroundColor: PAPER,
-        color: INK,
-        fontFamily: FONT,
+        backgroundColor: COLOR_PAPER,
+        color: COLOR_INK,
+        ...bodyType,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          backgroundColor: PINE,
-          color: PAPER,
-          padding: "36px 64px",
-        }}
-      >
-        <div style={{ display: "flex", fontSize: 42 }}>Drum Bun</div>
-        <div style={{ display: "flex", fontSize: 28, color: PAPER }}>{clip(badge, 36)}</div>
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          flexGrow: 1,
-          padding: "48px 64px 56px",
-        }}
-      >
+      <PaperHead aside={clip(badge, 36)} />
+      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "40px 64px 48px" }}>
         <RouteLine from={from} to={to} />
-        <div style={{ display: "flex", marginTop: 28, fontSize: 32, color: INK, textTransform: "capitalize" }}>
+        <div style={{ display: "flex", marginTop: 24, fontSize: 32, color: COLOR_INK, textTransform: "capitalize" }}>
           {dateLabel}
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-end",
-            marginTop: 36,
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 24, color: PINE }}>Plecare</div>
-            <div style={{ display: "flex", marginTop: 8, fontSize: 48, color: PINE_DEEP }}>{departsAt}</div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-            <div style={{ display: "flex", fontSize: 24, color: PINE }}>Sosire</div>
-            <div style={{ display: "flex", marginTop: 8, fontSize: 48, color: PINE_DEEP }}>{arrivesAt}</div>
-          </div>
-          <div style={{ display: "flex", fontSize: 48, color: PINE_DEEP }}>{priceLabel}</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 32 }}>
+          <TimeBlock label="Plecare" value={departsAt} />
+          <TimeBlock label="Sosire" value={arrivesAt} align="end" />
+          <PriceChip label={priceLabel} />
         </div>
       </div>
     </div>
@@ -165,33 +231,18 @@ export function SearchShareCard({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        backgroundColor: CARD,
-        color: INK,
-        fontFamily: FONT,
+        backgroundColor: COLOR_PAPER,
+        color: COLOR_INK,
+        ...bodyType,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          backgroundColor: PINE_DEEP,
-          color: PAPER,
-          padding: "36px 64px",
-          fontSize: 42,
-        }}
-      >
-        Drum Bun
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "48px 64px 56px" }}>
+      <PaperHead />
+      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "40px 64px 48px" }}>
         <RouteLine from={from} to={to} />
-        <div style={{ display: "flex", marginTop: 28, fontSize: 32, textTransform: "capitalize" }}>{dateLabel}</div>
-        <div style={{ display: "flex", marginTop: 40, alignItems: "flex-end", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", fontSize: 48, color: PINE }}>{countLabel}</div>
-          {priceLabel ? (
-            <div style={{ display: "flex", fontSize: 48, color: PINE_DEEP }}>{priceLabel}</div>
-          ) : (
-            <div style={{ display: "flex" }} />
-          )}
+        <div style={{ display: "flex", marginTop: 24, fontSize: 32, textTransform: "capitalize" }}>{dateLabel}</div>
+        <div style={{ display: "flex", marginTop: 36, alignItems: "flex-end", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", fontSize: 44, color: COLOR_BRAND, ...displayType }}>{countLabel}</div>
+          {priceLabel ? <PriceChip label={priceLabel} /> : <div style={{ display: "flex" }} />}
         </div>
       </div>
     </div>
@@ -219,56 +270,115 @@ export function RouteShareCard({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        backgroundColor: CARD,
-        color: INK,
-        fontFamily: FONT,
+        backgroundColor: COLOR_PAPER,
+        color: COLOR_INK,
+        ...bodyType,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          backgroundColor: PINE_DEEP,
-          color: PAPER,
-          padding: "36px 64px",
-          fontSize: 42,
-        }}
-      >
-        Drum Bun
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "48px 64px 56px" }}>
+      <PaperHead />
+      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, padding: "40px 64px 48px" }}>
         <RouteLine from={from} to={to} />
-        <div style={{ display: "flex", marginTop: 28, fontSize: 32 }}>{detail}</div>
-        <div style={{ display: "flex", marginTop: 40, alignItems: "flex-end", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", fontSize: 48, color: PINE }}>{countLabel}</div>
-          {priceLabel ? (
-            <div style={{ display: "flex", fontSize: 48, color: PINE_DEEP }}>{priceLabel}</div>
-          ) : (
-            <div style={{ display: "flex" }} />
-          )}
+        <div style={{ display: "flex", marginTop: 24, fontSize: 32 }}>{detail}</div>
+        <div style={{ display: "flex", marginTop: 36, alignItems: "flex-end", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", fontSize: 44, color: COLOR_BRAND, ...displayType }}>{countLabel}</div>
+          {priceLabel ? <PriceChip label={priceLabel} /> : <div style={{ display: "flex" }} />}
         </div>
       </div>
     </div>
   );
 }
 
+function PaperHead({ aside }: { aside?: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "36px 64px 0",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <Van tone="pink" />
+        <div
+          style={{
+            display: "flex",
+            marginLeft: 20,
+            fontSize: 40,
+            letterSpacing: 1,
+            textTransform: "uppercase",
+            color: COLOR_BRAND_DEEP,
+            ...displayType,
+          }}
+        >
+          {BRAND_NAME}
+        </div>
+      </div>
+      {aside ? (
+        <div style={{ display: "flex", fontSize: 28, color: COLOR_BRAND }}>{aside}</div>
+      ) : (
+        <div style={{ display: "flex" }} />
+      )}
+    </div>
+  );
+}
+
+function TimeBlock({ label, value, align = "start" }: { label: string; value: string; align?: "start" | "end" }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: align === "end" ? "flex-end" : "flex-start" }}>
+      <div style={{ display: "flex", fontSize: 22, color: COLOR_BRAND }}>{label}</div>
+      <div style={{ display: "flex", marginTop: 8, fontSize: 48, color: COLOR_BRAND_DEEP, ...displayType }}>{value}</div>
+    </div>
+  );
+}
+
+function PriceChip({ label }: { label: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        backgroundColor: COLOR_ACCENT,
+        color: COLOR_INK,
+        fontSize: 40,
+        lineHeight: 1.1,
+        padding: "10px 22px",
+        borderRadius: 999,
+        ...displayType,
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
 function RouteLine({ from, to }: { from: string; to: string }) {
+  const size = routeFont(from, to);
   return (
     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
-      <div style={{ display: "flex", fontSize: routeFont(from, to), lineHeight: 1.1, color: PINE_DEEP }}>{from}</div>
+      <div style={{ display: "flex", fontSize: size, lineHeight: 1.1, color: COLOR_BRAND_DEEP, ...displayType }}>{from}</div>
       <div
         style={{
           display: "flex",
           width: 64,
           height: 8,
           margin: "0 24px",
-          backgroundColor: "#8a5e16",
+          backgroundColor: COLOR_ACCENT,
           borderRadius: 4,
         }}
       />
-      <div style={{ display: "flex", fontSize: routeFont(from, to), lineHeight: 1.1, color: PINE_DEEP }}>{to}</div>
+      <div style={{ display: "flex", fontSize: size, lineHeight: 1.1, color: COLOR_BRAND_DEEP, ...displayType }}>{to}</div>
     </div>
   );
+}
+
+function headlineSize(text: string): number {
+  if (text.length > 32) {
+    return 52;
+  }
+  if (text.length > 22) {
+    return 64;
+  }
+  return 76;
 }
 
 function routeFont(from: string, to: string): number {

@@ -18,7 +18,7 @@ const DRAFT_KEY_V1 = "drum-bun-onboarding-draft-v1";
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
 const primaryClassName =
-  "mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60";
+  "mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60";
 const quietClassName =
   "mt-3 h-12 w-full rounded-xl border border-line bg-paper text-base font-semibold text-ink hover:bg-card disabled:opacity-60";
 
@@ -283,7 +283,7 @@ export function OnboardingWizard({
     <div className="mt-6">
       <ol className="flex flex-wrap gap-2 text-xs font-semibold tracking-wide uppercase">
         {STEPS.map((item) => (
-          <li key={item.id} className={item.id === step ? "text-pine" : "text-muted"} aria-current={item.id === step ? "step" : undefined}>
+          <li key={item.id} className={item.id === step ? "text-brand" : "text-muted"} aria-current={item.id === step ? "step" : undefined}>
             {item.label}
           </li>
         ))}
@@ -291,7 +291,7 @@ export function OnboardingWizard({
 
       {step === "phone" ? (
         <form onSubmit={submitPhone} className="mt-4 rounded-3xl border border-line bg-card p-4">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Telefon</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Telefon</h2>
           <p className="mt-3 text-sm leading-6 text-muted">
             Scrie numărul de telefon. Îl aducem la formatul +40.
           </p>
@@ -318,7 +318,7 @@ export function OnboardingWizard({
 
       {step === "code" ? (
         <form onSubmit={submitCode} className="mt-4 rounded-3xl border border-line bg-card p-4">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Cod</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cod</h2>
           <p className="mt-3 text-sm leading-6 text-muted">Scrie codul de 6 cifre. E valabil 10 minute.</p>
           <label htmlFor="onboarding-code" className="mt-4 block text-sm font-semibold">
             Cod pentru {phone}
@@ -360,7 +360,7 @@ export function OnboardingWizard({
 
       {step === "profile" ? (
         <form onSubmit={submitProfile} className="mt-4 rounded-3xl border border-line bg-card p-4">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Șofer</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Șofer</h2>
           <p className="mt-3 text-sm leading-6 text-muted">Numele apare pe cursă după aprobare.</p>
           <label htmlFor="onboarding-name" className="mt-4 block text-sm font-semibold">
             Nume
@@ -417,7 +417,7 @@ export function OnboardingWizard({
 
       {step === "outbound" ? (
         <form onSubmit={continueOutbound} className="mt-4 rounded-3xl border border-line bg-card p-4">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Dus</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Dus</h2>
           <p className="mt-3 text-sm leading-6 text-muted">
             Poți adăuga mai multe plecări. Fiecare are zilele, ora, prețul în RON și opririle ei.
           </p>
@@ -440,7 +440,7 @@ export function OnboardingWizard({
           }}
           className="mt-4 rounded-3xl border border-line bg-card p-4"
         >
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Întors</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Întors</h2>
           <p className="mt-3 text-sm leading-6 text-muted">
             Poți copia dusul invers, îl poți modifica, sau poți sări peste întoarcere.
           </p>
@@ -473,7 +473,7 @@ function Alert({ error, note }: { error: string | null; note: string | null }) {
     );
   }
   if (note) {
-    return <p className="mt-3 text-sm leading-6 text-pine">{note}</p>;
+    return <p className="mt-3 text-sm leading-6 text-brand">{note}</p>;
   }
   return null;
 }

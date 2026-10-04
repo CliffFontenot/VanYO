@@ -72,7 +72,7 @@ export default async function TripsPage(props: PageProps<"/trips">) {
     return (
       <div>
         {referralCode ? <RememberReferral code={referralCode} /> : null}
-        <h1 className="font-display text-4xl leading-none text-pine-deep">Curse</h1>
+        <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Curse</h1>
         {parsed.code === "ambiguous" && parsed.choices && parsed.choiceField ? (
           <div className="mt-4">
             <p role="status" className="text-sm leading-6">
@@ -125,20 +125,20 @@ export default async function TripsPage(props: PageProps<"/trips">) {
   return (
     <div>
       {referralCode ? <RememberReferral code={referralCode} /> : null}
-      <h1 className="font-display text-4xl leading-none text-pine-deep">Curse</h1>
+      <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Curse</h1>
       <p className="mt-3 text-lg font-semibold">
         {parsed.from.label} → {parsed.to.label}
       </p>
       <p className="mt-1 text-muted capitalize">{formatDateRo(parsed.date)}</p>
-      <p className="mt-3 text-sm font-semibold text-pine">{formatTripCount(trips.length)}</p>
-      <Link href={changeHref} className="mt-2 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline">
+      <p className="mt-3 text-sm font-semibold text-brand">{formatTripCount(trips.length)}</p>
+      <Link href={changeHref} className="mt-2 inline-block text-sm font-semibold text-brand underline-offset-2 hover:underline">
         Schimbă căutarea
       </Link>
 
       {trips.length === 0 ? (
         <div>
           <div className="mt-6 rounded-3xl border border-line bg-card p-4">
-            <h2 className="font-display text-2xl leading-none text-pine-deep">Nicio cursă</h2>
+            <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Nicio cursă</h2>
             <p className="mt-3 text-sm leading-6">Nu am găsit curse pentru această dată.</p>
           </div>
           {localityEnds(parsed.from, parsed.to).length > 0 ? (

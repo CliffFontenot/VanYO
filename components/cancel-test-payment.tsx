@@ -26,7 +26,7 @@ export function CancelTestPaymentButton({
       <button
         type="submit"
         disabled={pending}
-        className="h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-pine disabled:opacity-60"
+        className="h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-brand disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Marchează Anulat"}
       </button>

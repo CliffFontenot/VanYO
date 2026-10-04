@@ -29,7 +29,7 @@ export function WaitlistForm({
 
   return (
     <form action={mode === "search" ? joinSearchWaitlist : joinRouteWaitlist} className="relative mt-6 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Anunță-mă</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Anunță-mă</h2>
       <p className="mt-3 text-sm leading-6 text-muted">Lasă un telefon sau un e-mail.</p>
       {message ? (
         <p role="alert" className="mt-3 text-sm font-medium text-danger">
@@ -91,13 +91,13 @@ export function WaitlistForm({
           name="consent"
           value="yes"
           required
-          className="mt-1 h-5 w-5 shrink-0 accent-pine"
+          className="mt-1 h-5 w-5 shrink-0 accent-brand"
         />
         <span>{CONSENT}</span>
       </label>
       <button
         type="submit"
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+        className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
       >
         Anunță-mă
       </button>

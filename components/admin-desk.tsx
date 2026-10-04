@@ -22,14 +22,14 @@ export function AdminDesk({ today, rows }: { today: string; rows: AdminDeskRow[]
   return (
     <div className="mt-6">
       <section>
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Cursă nouă</h2>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cursă nouă</h2>
         <div className="mt-4">
           <AddTripForm today={today} />
         </div>
       </section>
       <section className="mt-8">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Curse</h2>
-        <p className="mt-3 text-sm font-semibold text-pine">{formatTripCount(rows.length)}</p>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Curse</h2>
+        <p className="mt-3 text-sm font-semibold text-brand">{formatTripCount(rows.length)}</p>
         {rows.length === 0 ? (
           <p className="mt-4 text-sm leading-6">Nicio cursă.</p>
         ) : (
@@ -70,13 +70,13 @@ export function AdminDesk({ today, rows }: { today: string; rows: AdminDeskRow[]
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
                     <Link
                       href={`/trips/${trip.id}`}
-                      className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+                      className="text-sm font-semibold text-brand underline-offset-2 hover:underline"
                     >
                       Vezi cursa
                     </Link>
                     <Link
                       href={`/drive/${trip.id}`}
-                      className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+                      className="text-sm font-semibold text-brand underline-offset-2 hover:underline"
                     >
                       Condu cursa
                     </Link>

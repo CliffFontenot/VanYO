@@ -33,7 +33,7 @@ export function TripCard({
   const href = query ? `/trips/${trip.id}?${query}` : `/trips/${trip.id}`;
   const priceRon = trip.segment?.priceRon ?? trip.priceRon;
   return (
-    <article className="rounded-3xl border border-line bg-card p-4 shadow-[0_16px_36px_-30px_rgba(28,23,18,0.8)]">
+    <article className="rounded-3xl border border-line bg-card p-4 shadow-[0_16px_36px_-30px_rgba(30,20,51,0.8)]">
       <Link href={href} className="block rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -41,14 +41,16 @@ export function TripCard({
             <StatusPill status={status} />
             <RunLabel code={runCode} />
           </div>
-          <p className="font-display text-2xl leading-none tabular-nums text-pine-deep">
+          <p className="inline-flex rounded-full bg-accent px-3 py-1 font-display font-extrabold tracking-tight text-2xl leading-none tabular-nums text-ink">
             {formatRon(priceRon)}
           </p>
         </div>
         <TripRoute trip={trip} />
         {trip.passNote ? <p className="mt-3 text-sm leading-6 break-words">{trip.passNote}</p> : null}
         <p className="mt-4 text-sm font-semibold">{trip.operator}</p>
-        <p className="mt-1 text-sm text-muted">{formatSeats(trip.seatsLeft)}</p>
+        <p className="mt-1 inline-flex rounded-full bg-accent px-2.5 py-0.5 text-sm font-semibold text-ink">
+          {formatSeats(trip.seatsLeft)}
+        </p>
         {waiting.length > 0 ? (
           <ul className="mt-3 flex flex-col gap-1">
             {waiting.map((stop) => (
@@ -65,7 +67,7 @@ export function TripCard({
         {status.riderReported ? (
           <p className="mt-1 text-sm leading-6 text-muted">{RIDER_REPORT_NOTE}</p>
         ) : null}
-        <p className="mt-3 text-sm font-semibold text-pine">Detalii</p>
+        <p className="mt-3 text-sm font-semibold text-brand">Detalii</p>
       </Link>
     </article>
   );

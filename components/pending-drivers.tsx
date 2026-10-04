@@ -10,7 +10,7 @@ const initialState: RouteDecisionState = { error: null };
 export function PendingDrivers({ drivers }: { drivers: PendingDriverView[] }) {
   return (
     <section className="mt-6">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Șoferi în așteptare</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Șoferi în așteptare</h2>
       {drivers.length === 0 ? (
         <p className="mt-3 text-sm leading-6">Niciun șofer în așteptare.</p>
       ) : (
@@ -70,7 +70,7 @@ function RouteDecision({ routeId }: { routeId: string }) {
           <button
             type="submit"
             disabled={pending}
-            className="h-11 w-full rounded-xl bg-pine text-sm font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+            className="h-11 w-full rounded-xl bg-brand text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
           >
             Aprobă
           </button>

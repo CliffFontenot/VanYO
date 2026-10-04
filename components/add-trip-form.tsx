@@ -189,14 +189,14 @@ export function AddTripForm({ today }: { today: string }) {
         </p>
       ) : null}
       {state.saved && !state.error && !localError ? (
-        <p role="status" className="mt-3 text-sm font-medium text-pine">
+        <p role="status" className="mt-3 text-sm font-medium text-brand">
           Cursa a fost adăugată.
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+        className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Adaugă cursa"}
       </button>

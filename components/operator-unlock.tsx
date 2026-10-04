@@ -96,7 +96,7 @@ export function OperatorUnlock({ children }: { children: ReactNode }) {
         ) : null}
         <button
           type="submit"
-          className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+          className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
         >
           Continuă
         </button>
@@ -114,7 +114,7 @@ export function OperatorUnlock({ children }: { children: ReactNode }) {
             publishName("");
             setDraft("");
           }}
-          className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+          className="text-sm font-semibold text-brand underline-offset-2 hover:underline"
         >
           Schimbă numele
         </button>

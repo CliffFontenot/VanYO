@@ -77,7 +77,7 @@ function DriveWaiting({
 
   return (
     <section className="mt-4 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Cine așteaptă</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cine așteaptă</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         TEST · fără încasare. Anulat readuce locurile.
       </p>
@@ -143,12 +143,12 @@ function DriveDesk({ view }: { view: DriveView }) {
       <p className="mt-2 text-sm font-semibold break-words">{view.operator}</p>
       {tracking.active && tracking.lastSentAt ? (
         <p className="mt-4">
-          <span className="block text-sm font-semibold tracking-wide text-gold uppercase">
+          <span className="block text-sm font-semibold tracking-wide text-brand uppercase">
             Ultima trimitere
           </span>
           <time
             dateTime={tracking.lastSentAt}
-            className="mt-1 block font-display text-5xl leading-none text-pine-deep tabular-nums"
+            className="mt-1 block font-display font-extrabold tracking-tight text-5xl leading-none text-brand-deep tabular-nums"
           >
             {formatClockRo(tracking.lastSentAt)}
           </time>
@@ -157,7 +157,7 @@ function DriveDesk({ view }: { view: DriveView }) {
       {tracking.active ? (
         <p
           role="note"
-          className="mt-4 rounded-2xl border-2 border-gold bg-gold/10 px-4 py-3 text-sm font-semibold leading-6 text-ink"
+          className="mt-4 rounded-2xl border-2 border-accent bg-accent/30 px-4 py-3 text-sm font-semibold leading-6 text-ink"
         >
           Ține această pagină deschisă și ecranul aprins cât timp cursa este În curs. Dacă
           blochezi telefonul, schimbi aplicația sau pleci de pe pagină, GPS-ul se oprește.
@@ -167,10 +167,10 @@ function DriveDesk({ view }: { view: DriveView }) {
 
       <section className="mt-6 rounded-3xl border border-line bg-card p-4">
         {view.next.finished ? (
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Cursă finalizată</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cursă finalizată</h2>
         ) : (
           <>
-            <h2 className="font-display text-2xl leading-none text-pine-deep">
+            <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">
               Următoarea oprire
             </h2>
             <p className="mt-3 text-lg font-semibold break-words">{view.next.stopName}</p>
@@ -210,7 +210,7 @@ function DriveDesk({ view }: { view: DriveView }) {
         href={`/trips/${view.id}`}
         target="_blank"
         rel="noopener"
-        className="mt-4 inline-block text-sm font-semibold text-pine underline underline-offset-2"
+        className="mt-4 inline-block text-sm font-semibold text-brand underline underline-offset-2"
       >
         Vezi pagina călătorilor (filă nouă)
       </a>

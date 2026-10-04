@@ -148,7 +148,7 @@ export function OcasieForm() {
       <button
         type="submit"
         disabled={pending || !ready}
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+        className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Salvează ocazia"}
       </button>

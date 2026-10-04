@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BRAND_NAME } from "@/lib/brand";
 
-const IPHONE_HINT =
-  "Pe iPhone: Partajează → Adaugă pe ecranul principal, apoi deschide Drum Bun de pe ecran și activează notificările.";
+const IPHONE_HINT = `Pe iPhone: Partajează → Adaugă pe ecranul principal, apoi deschide ${BRAND_NAME} de pe ecran și activează notificările.`;
 
 type PushToggleProps = {
   mode: "driver" | "rider";
@@ -118,7 +118,7 @@ export function PushToggle({ mode, publicKey, localityId, detail }: PushTogglePr
           type="button"
           onClick={toggle}
           disabled={pending}
-          className="mt-2 h-12 w-full rounded-xl border border-pine bg-card text-base font-semibold text-pine hover:bg-pine hover:text-paper disabled:opacity-60"
+          className="mt-2 h-12 w-full rounded-xl border border-brand bg-card text-base font-semibold text-brand hover:bg-brand hover:text-white disabled:opacity-60"
         >
           {pending ? "Se salvează…" : label}
         </button>

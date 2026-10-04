@@ -1,10 +1,11 @@
 import { connection } from "next/server";
+import { BRAND_NAME } from "@/lib/brand";
 import { getDeparture } from "@/lib/departures";
 import { formatDateRo, formatRon } from "@/lib/format";
 import { BrandShareCard, OG_CONTENT_TYPE, OG_SIZE, TripShareCard, cardResponse } from "@/lib/og";
 import { SAMPLE_LABEL } from "@/lib/trips";
 
-export const alt = "Cursă Drum Bun";
+export const alt = `Cursă ${BRAND_NAME}`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
@@ -13,7 +14,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const trip = await getDeparture(id);
   if (!trip) {
-    return cardResponse(<BrandShareCard headline="Cursă negăsită" lede="Drum Bun" />);
+    return cardResponse(<BrandShareCard headline="Cursă negăsită" lede={BRAND_NAME} />);
   }
   return cardResponse(
     <TripShareCard

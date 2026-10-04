@@ -41,7 +41,7 @@ export default async function DriverRoutesPage(props: {
   if (!editor) {
     return (
       <section>
-        <h1 className="font-display text-4xl leading-none text-pine-deep">Puncte de îmbarcare</h1>
+        <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Puncte de îmbarcare</h1>
         <p className="mt-4 text-sm leading-6">Șoferul nu există.</p>
       </section>
     );
@@ -49,8 +49,8 @@ export default async function DriverRoutesPage(props: {
 
   return (
     <section>
-      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Puncte de îmbarcare</h1>
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">Șofer</p>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Puncte de îmbarcare</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         Adaugă un punct între două opriri. Prețul, orele și locurile rămân neschimbate.
       </p>
@@ -61,7 +61,7 @@ export default async function DriverRoutesPage(props: {
           <p className="text-sm leading-6">Nu sunt rute salvate.</p>
           <Link
             href="/devino-sofer"
-            className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+            className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
           >
             Devino șofer
           </Link>
@@ -107,14 +107,14 @@ async function pickupPrefill(
 function DriverPrompt() {
   return (
     <section>
-      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Intră ca șofer</h1>
+      <p className="text-sm font-semibold tracking-wide text-brand uppercase">Șofer</p>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Intră ca șofer</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         Punctele de îmbarcare sunt pentru șoferul conectat.
       </p>
       <Link
         href="/devino-sofer"
-        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
       >
         Devino șofer
       </Link>

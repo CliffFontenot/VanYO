@@ -1,9 +1,10 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { formatPriceRange, formatTripCount } from "@/lib/format";
 import { BrandShareCard, OG_CONTENT_TYPE, OG_SIZE, RouteShareCard, cardResponse } from "@/lib/og";
 import { parseRouteSlug } from "@/lib/places";
 import { loadPairDepartures, pairEnds } from "@/lib/route-page";
 
-export const alt = "Rută Drum Bun";
+export const alt = `Rută ${BRAND_NAME}`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 

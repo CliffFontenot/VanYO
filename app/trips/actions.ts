@@ -2,6 +2,7 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { BRAND_NAME } from "@/lib/brand";
 import { clientIp } from "@/lib/drive-access";
 import { scheduleLocalityDemand } from "@/lib/demand";
 import { todayInBucharest } from "@/lib/format";
@@ -181,7 +182,7 @@ async function payListedSeatWithStripe(
 
   const opened = await openStripeCheckout({
     payment: draft.payment,
-    productName: "Loc Drum Bun",
+    productName: `Loc ${BRAND_NAME}`,
     cancelPath: `/trips/${trip.id}?plata=anulata`,
   });
   if (!opened.ok) {

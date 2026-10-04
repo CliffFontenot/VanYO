@@ -164,32 +164,32 @@ export default async function DrivePage(props: DrivePageProps) {
     <section>
       <Link
         href="/admin"
-        className="text-sm font-semibold text-pine underline-offset-2 hover:underline"
+        className="text-sm font-semibold text-brand underline-offset-2 hover:underline"
       >
         Înapoi la administrare
       </Link>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
+        <p className="text-sm font-semibold tracking-wide text-brand uppercase">Operator</p>
         {signedDriverId ? (
           <nav className="flex gap-3">
             <Link
               href="/sofer/rute"
-              className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
+              className="text-sm font-semibold text-brand underline underline-offset-2 hover:underline"
             >
               Puncte de îmbarcare
             </Link>
             <Link
               href="/sofer/autocolante"
-              className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
+              className="text-sm font-semibold text-brand underline underline-offset-2 hover:underline"
             >
               Autocolante
             </Link>
           </nav>
         ) : null}
       </div>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Condu cursa</h1>
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Condu cursa</h1>
       {trip.listingStatus === "pending" ? (
-        <p className="mt-3 rounded-2xl border border-gold bg-gold/10 px-4 py-3 text-sm font-semibold leading-6">
+        <p className="mt-3 rounded-2xl border border-accent bg-accent/30 px-4 py-3 text-sm font-semibold leading-6 text-ink">
           Cursa așteaptă aprobarea. Nu apare încă la căutare.
         </p>
       ) : trip.listingStatus === "rejected" ? (
@@ -211,10 +211,10 @@ export default async function DrivePage(props: DrivePageProps) {
       />
       <section className="mt-6 rounded-3xl border border-line bg-card p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Încasări azi (test)</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Încasări azi (test)</h2>
           <TestModeBadge />
         </div>
-        <p className="mt-3 text-lg font-semibold text-pine tabular-nums">
+        <p className="mt-3 text-lg font-semibold text-brand tabular-nums">
           {formatRon(paidRonForTrip(payments, trip.id, trip.date))}
         </p>
         <p className="mt-1 text-sm leading-6 text-muted">
@@ -224,12 +224,12 @@ export default async function DrivePage(props: DrivePageProps) {
       </section>
       <Link
         href={`/drive/${trip.id}/foaie`}
-        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-card px-3 text-base font-semibold text-pine hover:bg-paper"
+        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-card px-3 text-base font-semibold text-brand hover:bg-paper"
       >
         Foaia zilei
       </Link>
       <section className="mt-6 rounded-3xl border border-line bg-card p-4">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Opriri</h2>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Opriri</h2>
         <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
           {listedStops.map((stop) => (
             <li key={stop.id} className="break-words">

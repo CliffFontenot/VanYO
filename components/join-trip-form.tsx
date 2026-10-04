@@ -64,7 +64,7 @@ export function JoinTripForm({
 
   return (
     <form suppressHydrationWarning action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Vin cu cursa asta</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Vin cu cursa asta</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         Numele și oprirea rămân pe lista acestei curse.
       </p>
@@ -100,7 +100,7 @@ export function JoinTripForm({
                 checked={stop.id === fromStopId}
                 onChange={() => choice?.setFromStopId(stop.id)}
                 required
-                className="size-4 accent-pine"
+                className="size-4 accent-brand"
               />
               <span className="min-w-0 break-words">{stop.name}</span>
             </label>
@@ -122,7 +122,7 @@ export function JoinTripForm({
                 checked={stop.id === toStopId}
                 onChange={() => choice?.setToStopId(stop.id)}
                 required
-                className="size-4 accent-pine"
+                className="size-4 accent-brand"
               />
               <span className="min-w-0 break-words">{stop.name}</span>
             </label>
@@ -135,7 +135,7 @@ export function JoinTripForm({
         </p>
       ) : null}
       {state.saved && !state.paid ? (
-        <p role="status" className="mt-3 text-sm font-medium text-pine">
+        <p role="status" className="mt-3 text-sm font-medium text-brand">
           Ești pe listă.
         </p>
       ) : null}
@@ -144,7 +144,7 @@ export function JoinTripForm({
         name="intent"
         value="join"
         disabled={pending}
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+        className="mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Vin cu cursa asta"}
       </button>
@@ -160,7 +160,9 @@ export function JoinTripForm({
           <TestBadge />
           {stripeEnabled ? <TestModeBadge /> : null}
         </div>
-        <p className="mt-1 font-display text-2xl tabular-nums text-pine-deep">{formatRon(shownPrice)}</p>
+        <p className="mt-1 inline-flex rounded-full bg-accent px-3 py-1 font-display font-extrabold tracking-tight text-2xl tabular-nums text-ink">
+          {formatRon(shownPrice)}
+        </p>
         <p className="mt-2 text-sm leading-6 text-muted">
           {stripeEnabled
             ? "TEST MODE. Stripe Checkout de test, în RON. Suma o stabilește serverul."
@@ -172,7 +174,7 @@ export function JoinTripForm({
           </p>
         ) : null}
         {state.paid && state.amountRon !== null && state.paidAt ? (
-          <p role="status" className="mt-3 text-sm font-medium text-pine">
+          <p role="status" className="mt-3 text-sm font-medium text-brand">
             Achitat (test) · {formatRon(state.amountRon)} · {formatDateTimeRo(state.paidAt)}
           </p>
         ) : null}
@@ -182,7 +184,7 @@ export function JoinTripForm({
           value="pay"
           formNoValidate
           disabled={pending}
-          className="mt-4 h-12 w-full rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep disabled:opacity-60"
+          className="mt-4 h-12 w-full rounded-xl border border-accent bg-card text-base font-semibold text-brand-deep disabled:opacity-60"
         >
           {stripeEnabled ? "Plătește" : "Plătesc în app (test)"}
         </button>

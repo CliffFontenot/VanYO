@@ -40,7 +40,7 @@ export function OcasieBoard({
 }) {
   return (
     <section className="mt-4 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Ocazii pe coridor</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Ocazii pe coridor</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         Cereri deschise, fără plată. Ignoră le ascunde doar pentru cursa asta.
       </p>
@@ -107,7 +107,7 @@ export function AcceptedOcasiePayments({
 
   return (
     <section className="mt-4 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Ocazii acceptate</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Ocazii acceptate</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         TEST · fără încasare. Anulat readuce locurile.
       </p>
@@ -141,7 +141,7 @@ function OcasieDecision({ tripId, item }: { tripId: string; item: OpenOcasieCard
           name="intent"
           value="accept"
           disabled={pending}
-          className="h-10 rounded-xl bg-pine px-3 text-sm font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+          className="h-10 rounded-xl bg-brand px-3 text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
         >
           Acceptă
         </button>
@@ -150,7 +150,7 @@ function OcasieDecision({ tripId, item }: { tripId: string; item: OpenOcasieCard
           name="intent"
           value="ignore"
           disabled={pending}
-          className="h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-pine disabled:opacity-60"
+          className="h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-brand disabled:opacity-60"
         >
           Ignoră
         </button>

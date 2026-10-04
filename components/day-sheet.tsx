@@ -54,9 +54,9 @@ export function DaySheet({ view }: { view: DaySheetView }) {
     <article className="day-sheet mt-6 rounded-3xl border border-line bg-card p-4 print:rounded-none print:border-0 print:bg-white print:p-0">
       <div className="flex flex-wrap items-center gap-2">
         <SampleBadge label={view.label} />
-        <p className="text-sm font-semibold tracking-wide text-gold uppercase">Foaia zilei</p>
+        <p className="text-sm font-semibold tracking-wide text-brand uppercase">Foaia zilei</p>
       </div>
-      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">
+      <h1 className="mt-2 font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">
         {view.fromStopName} → {view.toStopName}
       </h1>
       <dl className="mt-4 grid gap-3 text-sm">
@@ -112,7 +112,7 @@ export function DaySheet({ view }: { view: DaySheetView }) {
       </dl>
 
       <section className="mt-6">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Cine așteaptă</h2>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cine așteaptă</h2>
         <p className="mt-2 text-sm text-muted">TEST · Neachitat sau Achitat (test).</p>
         {view.waiting.length === 0 ? (
           <p className="mt-3 text-sm font-semibold">Nimeni nu așteaptă.</p>
@@ -141,7 +141,7 @@ export function DaySheet({ view }: { view: DaySheetView }) {
       </section>
 
       <section className="mt-6">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Ocazii acceptate</h2>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Ocazii acceptate</h2>
         {view.accepted.length === 0 ? (
           <p className="mt-3 text-sm font-semibold">Nicio ocazie acceptată.</p>
         ) : (
@@ -159,10 +159,10 @@ export function DaySheet({ view }: { view: DaySheetView }) {
 
       <section className="mt-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-display text-2xl leading-none text-pine-deep">Încasări azi (test)</h2>
+          <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Încasări azi (test)</h2>
           <TestModeBadge />
         </div>
-        <p className="mt-3 text-lg font-semibold text-pine tabular-nums">{formatRon(view.paidRon)}</p>
+        <p className="mt-3 text-lg font-semibold text-brand tabular-nums">{formatRon(view.paidRon)}</p>
         <p className="mt-1 text-sm leading-6 text-muted">
           TEST MODE. Suma plăților Achitat (test) pentru această cursă. Nu sunt bani reali.
         </p>

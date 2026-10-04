@@ -13,7 +13,7 @@ export function WaitingCounts({
 
   return (
     <section className="mt-4 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Cine așteaptă</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Cine așteaptă</h2>
       <ul className="mt-4 flex flex-col gap-4">
         {stops.map((stop) => (
           <li key={stop.stopId} className="min-w-0">

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { BRAND_NAME } from "@/lib/brand";
 import { getDeparture } from "@/lib/departures";
 import { formatDateRo, formatRon } from "@/lib/format";
 import { BrandShareCard, TripShareCard, cardResponse } from "@/lib/og";
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const trip = await getDeparture(url.searchParams.get("id") ?? "");
   if (!trip) {
-    return cardResponse(<BrandShareCard headline="Cursă negăsită" lede="Drum Bun" />);
+    return cardResponse(<BrandShareCard headline="Cursă negăsită" lede={BRAND_NAME} />);
   }
   const segment = await resolveTripSegment(trip, url.searchParams.get("from") ?? "", url.searchParams.get("to") ?? "");
   const fare = (await fareFor(trip, segment.fromStopId, segment.toStopId)) ?? trip.priceRon;

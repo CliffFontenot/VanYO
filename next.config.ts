@@ -13,7 +13,11 @@ const nextConfig: NextConfig = {
       "./sql/segment-fares.sql",
       "./sql/localities-push.sql",
       "./seed/ro-localities.json",
-      "./assets/fonts/SourceSans3-Regular.ttf",
+      "./assets/fonts/Archivo-ExtraBold.ttf",
+      "./assets/fonts/AtkinsonHyperlegible-Regular.ttf",
+      "./assets/fonts/AtkinsonHyperlegible-Bold.ttf",
+      "./assets/brand/van-white.png",
+      "./assets/brand/van-pink.png",
     ],
   },
   async headers() {

@@ -79,7 +79,7 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
   return (
     <article>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-4xl leading-none text-pine-deep">Urmărește cursa</h1>
+        <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Urmărește cursa</h1>
         <div className="flex flex-wrap items-center gap-2">
           {view.sample ? <SampleBadge /> : null}
           <StatusPill status={status} />
@@ -97,13 +97,13 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
         <dl className="grid grid-cols-2 gap-4">
           <div>
             <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Plecare</dt>
-            <dd className="mt-1 font-display text-3xl leading-none tabular-nums">
+            <dd className="mt-1 font-display font-extrabold tracking-tight text-3xl leading-none tabular-nums">
               <time dateTime={`${view.date}T${view.departsAt}`}>{view.departsAt}</time>
             </dd>
           </div>
           <div>
             <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Sosire</dt>
-            <dd className="mt-1 font-display text-3xl leading-none tabular-nums">
+            <dd className="mt-1 font-display font-extrabold tracking-tight text-3xl leading-none tabular-nums">
               <time dateTime={`${view.date}T${view.arrivesAt}`}>{view.arrivesAt}</time>
             </dd>
           </div>
@@ -111,7 +111,7 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
       </section>
 
       <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Poziția autobuzului">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Poziția autobuzului</h2>
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Poziția autobuzului</h2>
         <div className="mt-3 h-64 overflow-hidden rounded-2xl border border-line">
           <iframe
             title="Harta autobuzului"
@@ -131,7 +131,7 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
           </p>
         ) : null}
         <p className="mt-4 text-xs font-semibold tracking-wide text-muted uppercase">{view.etaCaption}</p>
-        <p className="mt-1 font-display text-3xl leading-none tabular-nums text-pine-deep" data-testid="ride-eta">
+        <p className="mt-1 font-display font-extrabold tracking-tight text-3xl leading-none tabular-nums text-brand-deep" data-testid="ride-eta">
           {view.etaLabel}
         </p>
       </section>
@@ -164,7 +164,7 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
 function RideFollowDenied({ message }: { message: string }) {
   return (
     <article>
-      <h1 className="font-display text-4xl leading-none text-pine-deep">Urmărește cursa</h1>
+      <h1 className="font-display font-extrabold tracking-tight text-4xl leading-none text-brand-deep">Urmărește cursa</h1>
       <p role="alert" className="mt-4 text-base font-medium text-ink">
         {message}
       </p>

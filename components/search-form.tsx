@@ -45,7 +45,7 @@ export function SearchForm({
   return (
     <Form
       action="/trips"
-      className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_40px_-28px_rgba(28,23,18,0.65)]"
+      className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_40px_-28px_rgba(30,20,51,0.65)]"
       onSubmit={(event) => {
         if (from.trim() !== "" && from.trim() === to.trim()) {
           event.preventDefault();
@@ -75,7 +75,7 @@ export function SearchForm({
           <button
             type="button"
             onClick={swapCities}
-            className="inline-flex h-10 items-center rounded-full border border-line bg-paper px-4 text-sm font-semibold text-pine"
+            className="inline-flex h-10 items-center rounded-full border border-line bg-paper px-4 text-sm font-semibold text-brand"
           >
             Inversează
           </button>
@@ -125,7 +125,7 @@ export function SearchForm({
 
       <button
         type="submit"
-        className="mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+        className="search-submit mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep"
       >
         Caută curse
       </button>

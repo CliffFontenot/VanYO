@@ -9,7 +9,7 @@ const initialState: RouteDecisionState = { error: null };
 export function PickupAdmin({ points }: { points: PendingPickup[] }) {
   return (
     <section className="mt-8">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Puncte de îmbarcare</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Puncte de îmbarcare</h2>
       {points.length === 0 ? (
         <p className="mt-3 text-sm leading-6">Niciun punct în verificare.</p>
       ) : (
@@ -23,7 +23,7 @@ export function PickupAdmin({ points }: { points: PendingPickup[] }) {
                   href={point.mapUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-semibold text-pine underline underline-offset-2 hover:underline"
+                  className="font-semibold text-brand underline underline-offset-2 hover:underline"
                 >
                   {point.latitude.toFixed(6)}, {point.longitude.toFixed(6)}
                 </a>
@@ -69,7 +69,7 @@ function ApproveForm({ point }: { point: PendingPickup }) {
       <button
         type="submit"
         disabled={pending}
-        className="mt-3 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+        className="mt-3 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
       >
         Aprobă
       </button>

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { deleteWaitlistEntry, type RouteDecisionState } from "@/app/admin/actions";
+import { BRAND_NAME } from "@/lib/brand";
 import type { ManualWaitlistGroup, WaitlistRouteGroup } from "@/lib/waitlist-public";
 
 const initialState: RouteDecisionState = { error: null };
@@ -9,7 +10,7 @@ const initialState: RouteDecisionState = { error: null };
 export function WaitlistAdmin({ groups }: { groups: WaitlistRouteGroup[] }) {
   return (
     <section className="mt-8">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Anunță-mă</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Anunță-mă</h2>
       {groups.length === 0 ? (
         <p className="mt-3 text-sm leading-6">Nicio înscriere.</p>
       ) : (
@@ -17,7 +18,7 @@ export function WaitlistAdmin({ groups }: { groups: WaitlistRouteGroup[] }) {
           {groups.map((group) => (
             <li key={group.key} className="rounded-3xl border border-line bg-card p-4">
               <p className="font-semibold break-words">{group.routeLabel}</p>
-              <p className="mt-1 text-sm font-semibold text-pine">{group.countLabel}</p>
+              <p className="mt-1 text-sm font-semibold text-brand">{group.countLabel}</p>
               <ul className="mt-3 flex flex-col gap-3">
                 {group.entries.map((entry) => (
                   <li key={entry.id} className="rounded-2xl border border-line bg-paper p-3">
@@ -40,9 +41,9 @@ export function WaitlistAdmin({ groups }: { groups: WaitlistRouteGroup[] }) {
 export function ManualWaitlistAdmin({ groups }: { groups: ManualWaitlistGroup[] }) {
   return (
     <section className="mt-8">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">De anunțat manual</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">De anunțat manual</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Telefon sau e-mail pentru o localitate. Drum Bun nu trimite SMS sau e-mail.
+        Telefon sau e-mail pentru o localitate. {BRAND_NAME} nu trimite SMS sau e-mail.
       </p>
       {groups.length === 0 ? (
         <p className="mt-3 text-sm leading-6">Nicio înscriere.</p>

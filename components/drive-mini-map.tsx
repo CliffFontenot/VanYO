@@ -20,7 +20,7 @@ export function DriveMiniMap({ tracking }: { tracking: PhoneTracking }) {
 
   return (
     <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Poziția telefonului">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Poziția telefonului</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Poziția telefonului</h2>
       <div className="mt-3 h-44 overflow-hidden rounded-2xl border border-line">
         <iframe
           title="Harta telefonului"

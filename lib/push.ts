@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import webpush from "web-push";
+import { BRAND_NAME } from "@/lib/brand";
 import { query } from "@/lib/db";
 import { isLocalityId, localitiesWithin, localityById } from "@/lib/localities";
 import { SERVED_METERS } from "@/lib/locality-match";
@@ -87,8 +88,8 @@ async function notifyRidersNear(points: readonly { latitude: number; longitude: 
       `,
     );
     const payload = JSON.stringify({
-      title: "Drum Bun",
-      body: `Drum Bun oprește acum în ${locality.name}`,
+      title: BRAND_NAME,
+      body: `${BRAND_NAME} oprește acum în ${locality.name}`,
       url: `/?from=${encodeURIComponent(locality.id)}`,
     });
     for (const row of rows) {

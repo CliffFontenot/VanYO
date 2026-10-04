@@ -42,14 +42,14 @@ export function TripLocationForm({
         </p>
       ) : null}
       {state.saved && !state.error ? (
-        <p role="status" className="mt-3 text-sm font-medium text-pine">
+        <p role="status" className="mt-3 text-sm font-medium text-brand">
           Locația a fost salvată.
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="mt-3 h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-pine disabled:opacity-60"
+        className="mt-3 h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold text-brand disabled:opacity-60"
       >
         {pending ? "Se salvează…" : "Salvează locația"}
       </button>

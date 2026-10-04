@@ -35,7 +35,7 @@ export function OcasiePayForm({
   return (
     <form action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">
+        <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">
           {stripeEnabled ? "Plată" : "Plată test"}
         </h2>
         <TestBadge />
@@ -76,14 +76,14 @@ export function OcasiePayForm({
         </p>
       ) : null}
       {state.paid && amount !== null && when ? (
-        <p role="status" className="mt-3 text-sm font-medium text-pine">
+        <p role="status" className="mt-3 text-sm font-medium text-brand">
           Achitat (test) · {formatRon(amount)} · {formatDateTimeRo(when)}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="mt-4 h-12 w-full rounded-xl border border-gold bg-card text-base font-semibold text-pine-deep disabled:opacity-60"
+        className="mt-4 h-12 w-full rounded-xl border border-accent bg-card text-base font-semibold text-brand-deep disabled:opacity-60"
       >
         {stripeEnabled ? "Plătește" : "Plătesc în app (test)"}
       </button>

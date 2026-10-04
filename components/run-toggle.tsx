@@ -74,8 +74,8 @@ export function RunToggle({
         }}
         className={
           online
-            ? "inline-flex h-16 w-full items-center justify-center rounded-2xl bg-danger px-4 text-lg font-semibold text-paper disabled:opacity-60"
-            : "inline-flex h-16 w-full items-center justify-center rounded-2xl bg-pine px-4 text-lg font-semibold text-paper hover:bg-pine-deep disabled:opacity-60"
+            ? "inline-flex h-16 w-full items-center justify-center rounded-2xl bg-danger px-4 text-lg font-semibold text-white disabled:opacity-60"
+            : "inline-flex h-16 w-full items-center justify-center rounded-2xl bg-brand px-4 text-lg font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
         }
       >
         {online ? "Oprește cursa" : "Pornește cursa"}

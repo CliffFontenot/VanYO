@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 const primaryButtonClassName =
-  "inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine px-3 text-base font-semibold text-paper hover:bg-pine-deep";
+  "inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand px-3 text-base font-semibold text-white hover:bg-brand-deep";
 const secondaryButtonClassName =
-  "inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-paper px-3 text-base font-semibold text-pine";
+  "inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-paper px-3 text-base font-semibold text-brand";
 
 export function DriveLinks({ riderUrl, driveUrl }: { riderUrl: string; driveUrl: string }) {
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
@@ -21,7 +21,7 @@ export function DriveLinks({ riderUrl, driveUrl }: { riderUrl: string; driveUrl:
 
   return (
     <section className="mt-6 rounded-3xl border border-line bg-card p-4">
-      <h2 className="font-display text-2xl leading-none text-pine-deep">Linkuri</h2>
+      <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">Linkuri</h2>
       <p className="mt-3 text-sm leading-6 text-muted">
         Aceleași adrese merg pe un telefon din aceeași rețea Wi-Fi.
       </p>
@@ -58,7 +58,7 @@ export function DriveLinks({ riderUrl, driveUrl }: { riderUrl: string; driveUrl:
           role={notice.ok ? "status" : "alert"}
           className={
             notice.ok
-              ? "mt-3 text-sm font-semibold text-pine"
+              ? "mt-3 text-sm font-semibold text-brand"
               : "mt-3 text-sm font-medium text-danger"
           }
         >

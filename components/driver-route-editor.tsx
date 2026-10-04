@@ -14,7 +14,7 @@ const initialState: PickupFormState = { error: null };
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
 const primaryClassName =
-  "mt-4 h-12 w-full rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep disabled:opacity-60";
+  "mt-4 h-12 w-full rounded-xl bg-brand text-base font-semibold text-white hover:bg-brand-deep disabled:opacity-60";
 const quietClassName =
   "mt-3 h-12 w-full rounded-xl border border-line bg-paper text-base font-semibold text-ink hover:bg-card disabled:opacity-60";
 
@@ -38,7 +38,7 @@ export function DriverRouteEditor({
       {editor.directions.map((direction) => (
         <section key={direction.id} className="rounded-3xl border border-line bg-card p-4">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-2xl leading-none text-pine-deep">{direction.directionLabel}</h2>
+            <h2 className="font-display font-extrabold tracking-tight text-2xl leading-none text-brand-deep">{direction.directionLabel}</h2>
             <p className="text-sm font-semibold text-muted">{direction.statusLabel}</p>
           </div>
           {direction.departures.length === 0 ? (
