@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { addDeparturePickup, removeDeparturePickup, type PickupFormState } from "@/app/sofer/rute/actions";
+import { addDeparturePickup, removeDeparturePickup, saveDepartureFares, type PickupFormState } from "@/app/sofer/rute/actions";
+import { SegmentFareFields, type FareField } from "@/components/segment-fare-fields";
 import { ReviewMark } from "@/components/review-mark";
 import { StopPinMap } from "@/components/stop-pin-map";
 import { formatRon } from "@/lib/format";
@@ -73,8 +74,52 @@ function DepartureBlock({
           </li>
         ))}
       </ol>
+      <FareOverrideForm driverId={driverId} departure={departure} />
       {departure.stops.length >= 2 ? <AddPickupForm driverId={driverId} departure={departure} /> : null}
     </div>
+  );
+}
+
+function FareOverrideForm({
+  driverId,
+  departure,
+}: {
+  driverId: string;
+  departure: RouteDepartureView;
+}) {
+  const cells: FareField[] = departure.fares
+    .filter((cell) => !cell.locked)
+    .map((cell) => ({
+      fromStopId: cell.fromStopId,
+      toStopId: cell.toStopId,
+      fromName: cell.fromName,
+      toName: cell.toName,
+      suggestedRon: cell.suggestedRon,
+      overrideRon: cell.overrideRon,
+    }));
+  const [state, action, pending] = useActionState(saveDepartureFares, initialState);
+  if (cells.length === 0) {
+    return null;
+  }
+  const formKey = cells.map((cell) => `${cell.fromStopId}:${cell.toStopId}:${cell.overrideRon ?? ""}`).join("|");
+  return (
+    <form key={formKey} action={action} className="mt-4">
+      <input type="hidden" name="driverId" value={driverId} />
+      <input type="hidden" name="departureId" value={departure.id} />
+      <h4 className="text-sm font-semibold">Prețuri pe segmente</h4>
+      <p className="mt-1 text-sm leading-6 text-muted">
+        Gol înseamnă prețul sugerat. Cursa întreagă rămâne prețul de mai sus.
+      </p>
+      <SegmentFareFields cells={cells} named pending={pending} />
+      {state.error ? (
+        <p role="alert" className="mt-3 text-sm font-medium text-danger">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" disabled={pending} className={primaryClassName}>
+        {pending ? "Se salvează…" : "Salvează prețurile"}
+      </button>
+    </form>
   );
 }
 

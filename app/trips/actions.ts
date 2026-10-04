@@ -16,6 +16,7 @@ import type { RunCode } from "@/lib/run";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { addRiderReport } from "@/lib/reports";
 import { shownStops } from "@/lib/route-stops";
+import { fareFor } from "@/lib/segment-fares";
 import { isDelayChoice } from "@/lib/trip-status";
 import type { Trip } from "@/lib/trips";
 
@@ -83,29 +84,26 @@ export async function joinTrip(
     return unpaid({ error: "Numele este prea lung." });
   }
   const referralCode = await referralForForm(String(formData.get("ref") ?? ""));
+  const chosen = chosenSegment(trip, formData);
+  if (!chosen.ok) {
+    return unpaid({ error: chosen.error });
+  }
   if (intent === "pay") {
     if (await isStripeCheckoutEnabled()) {
-      return payListedSeatWithStripe(trip, name, referralCode);
+      return payListedSeatWithStripe(trip, name, chosen.fromStopId, chosen.toStopId, referralCode);
     }
-    return payListedSeat(trip, name, referralCode);
+    return payListedSeat(trip, name, chosen.fromStopId, chosen.toStopId, referralCode);
   }
   if (intent !== "join") {
     return unpaid({ error: "Alege o acțiune." });
-  }
-
-  const stopId = String(formData.get("stopId") ?? "").trim();
-  const allowed = shownStops(trip)
-    .slice(0, -1)
-    .some((stop) => stop.id === stopId);
-  if (!allowed) {
-    return unpaid({ error: "Alege oprirea de urcare." });
   }
 
   await saveBoarding({
     tripId: trip.id,
     date: trip.date,
     name,
-    stopId,
+    stopId: chosen.fromStopId,
+    toStopId: chosen.toStopId,
     referralCode,
   });
   revalidatePath(`/trips/${trip.id}`);
@@ -118,6 +116,8 @@ export async function joinTrip(
 async function payListedSeatWithStripe(
   trip: Trip,
   name: string,
+  fromStopId: string,
+  toStopId: string,
   referralCode: string | null,
 ): Promise<JoinFormState> {
   const boardings = await readBoardings();
@@ -125,21 +125,35 @@ async function payListedSeatWithStripe(
   if (!boarding) {
     return unpaid({ error: "Mai întâi apasă Vin cu cursa asta." });
   }
+  const saved = await saveBoarding({
+    tripId: trip.id,
+    date: trip.date,
+    name,
+    stopId: fromStopId,
+    toStopId,
+    referralCode,
+  });
 
   const capacity = await tripSeatCapacity(trip.id);
   if (capacity === null) {
     return unpaid({ error: "Cursa nu există." });
   }
+  const fare = await fareFor(trip, fromStopId, toStopId);
+  if (fare === null) {
+    return unpaid({ error: "Coborârea trebuie să fie după urcare." });
+  }
 
   const draft = await saveUnpaidCheckout({
     subject: "boarding",
-    subjectId: boarding.id,
+    subjectId: saved.id,
     tripId: trip.id,
     date: trip.date,
-    amountRon: trip.priceRon,
+    amountRon: fare,
     headcount: 1,
     capacity,
     referralCode,
+    fromStopId,
+    toStopId,
   });
   if (!draft.ok) {
     if (draft.reason === "paid" && draft.payment.paidAt) {
@@ -171,6 +185,8 @@ async function payListedSeatWithStripe(
 async function payListedSeat(
   trip: Trip,
   name: string,
+  fromStopId: string,
+  toStopId: string,
   referralCode: string | null,
 ): Promise<JoinFormState> {
   const boardings = await readBoardings();
@@ -178,21 +194,35 @@ async function payListedSeat(
   if (!boarding) {
     return unpaid({ error: "Mai întâi apasă Vin cu cursa asta." });
   }
+  const saved = await saveBoarding({
+    tripId: trip.id,
+    date: trip.date,
+    name,
+    stopId: fromStopId,
+    toStopId,
+    referralCode,
+  });
 
   const capacity = await tripSeatCapacity(trip.id);
   if (capacity === null) {
     return unpaid({ error: "Cursa nu există." });
   }
+  const fare = await fareFor(trip, fromStopId, toStopId);
+  if (fare === null) {
+    return unpaid({ error: "Coborârea trebuie să fie după urcare." });
+  }
 
   const result = await saveTestPayment({
     subject: "boarding",
-    subjectId: boarding.id,
+    subjectId: saved.id,
     tripId: trip.id,
     date: trip.date,
-    amountRon: trip.priceRon,
+    amountRon: fare,
     headcount: 1,
     capacity,
     referralCode,
+    fromStopId,
+    toStopId,
   });
   if (!result.ok) {
     return unpaid({ error: "Nu sunt destule locuri libere." });
@@ -229,6 +259,27 @@ async function shareFields(
   } catch {
     return { sharePath: null, shareUrl: null, shareError: RIDE_SHARE_CREATE_FAILED };
   }
+}
+
+function chosenSegment(
+  trip: Trip,
+  formData: FormData,
+): { ok: true; fromStopId: string; toStopId: string } | { ok: false; error: string } {
+  const stops = shownStops(trip);
+  const fromStopId = String(formData.get("stopId") ?? "").trim();
+  const toStopId = String(formData.get("toStopId") ?? "").trim();
+  const fromIndex = stops.findIndex((stop) => stop.id === fromStopId);
+  if (fromIndex < 0 || fromIndex >= stops.length - 1) {
+    return { ok: false, error: "Alege oprirea de urcare." };
+  }
+  const toIndex = stops.findIndex((stop) => stop.id === toStopId);
+  if (toIndex < 0) {
+    return { ok: false, error: "Alege unde cobori." };
+  }
+  if (toIndex <= fromIndex) {
+    return { ok: false, error: "Coborârea trebuie să fie după urcare." };
+  }
+  return { ok: true, fromStopId, toStopId };
 }
 
 function unpaid(input: { error: string }): JoinFormState {

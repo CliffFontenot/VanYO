@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Stripe from "stripe";
 import { browserOriginFrom } from "@/lib/checkout-origin";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
+import { fareFor } from "@/lib/segment-fares";
 import { readOcasie } from "@/lib/ocasii";
 import { attachStripeSession, markStripePaymentAchitat, readPayments } from "@/lib/payments";
 import { readStripeSecretKey, TestKeyRequiredError } from "@/lib/stripe-key";
@@ -198,10 +199,14 @@ async function expectedCharge(payment: TestPayment): Promise<{ amountRon: number
     return null;
   }
   if (payment.subject === "boarding") {
-    if (payment.headcount !== 1 || payment.amountRon !== trip.priceRon) {
+    if (payment.headcount !== 1) {
       return null;
     }
-    return { amountRon: trip.priceRon, headcount: 1 };
+    const fare = await fareFor(trip, payment.fromStopId, payment.toStopId);
+    if (fare === null || payment.amountRon !== fare) {
+      return null;
+    }
+    return { amountRon: fare, headcount: 1 };
   }
 
   const request = await readOcasie(payment.subjectId);

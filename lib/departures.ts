@@ -18,8 +18,10 @@ import { shownStops } from "@/lib/route-stops";
 import { itineraryCovers, type SearchEnd } from "@/lib/trip-match";
 import { readLocationMap } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
+import { readBoardings } from "@/lib/boardings";
 import { readPayments } from "@/lib/payments";
-import { seatsAfterPayments } from "@/lib/test-payment";
+import { attachSearchQuotes, wholeTripSeats } from "@/lib/segment-fares";
+import { seatHoldsForTrip } from "@/lib/segment-seats";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ID_PATTERN = /^operator-[a-z0-9-]+$/;
@@ -115,7 +117,7 @@ export async function searchDepartures(
     itineraryCovers(shownStops(trip), from, to),
   );
   const trips = matched.map((trip) => applySampleLocation(trip, locations)).sort(compareTrips);
-  return applyPaidSeats(trips);
+  return attachSearchQuotes(trips, from, to);
 }
 
 /** Public trips in the next 7 days. Does not extend the horizon. */
@@ -184,14 +186,15 @@ async function readRawDeparture(
   return trip;
 }
 
+/** Seats free on the whole trip: capacity minus the busiest leg. */
 async function applyPaidSeats(trips: Trip[]): Promise<Trip[]> {
   if (trips.length === 0) {
     return trips;
   }
-  const payments = await readPayments();
+  const [payments, boardings] = await Promise.all([readPayments(), readBoardings()]);
   return trips.map((trip) => ({
     ...trip,
-    seatsLeft: seatsAfterPayments(trip.seatsLeft, payments, trip.id, trip.date),
+    seatsLeft: wholeTripSeats(trip, seatHoldsForTrip(trip.id, trip.date, payments, boardings)),
   }));
 }
 
@@ -297,6 +300,7 @@ function toTrip(record: OperatorTripRecord): Trip {
     seatsLeft: record.seatsLeft,
     locationUrl: record.locationUrl,
     itinerary: null,
+    departureId: null,
     listingStatus: listingStatus(record.status),
   };
 }
@@ -448,17 +452,18 @@ async function withItineraries(
     }
   }
   return entries.map(({ trip, routeId, departureId }) => {
+    const withDeparture = { ...trip, departureId };
     const itinerary = (departureId ? grouped.get(departureId) : null) ?? (routeId ? grouped.get(routeId) : null) ?? null;
     if (!itinerary || itinerary.length < 2) {
-      return trip;
+      return withDeparture;
     }
     const first = itinerary[0];
     const last = itinerary[itinerary.length - 1];
     if (!first || !last) {
-      return trip;
+      return withDeparture;
     }
     return {
-      ...trip,
+      ...withDeparture,
       itinerary,
       fromStopName: first.name,
       toStopName: last.name,

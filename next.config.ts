@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       "./sql/ride-shares.sql",
       "./sql/route-waitlist.sql",
       "./sql/pickup-points.sql",
+      "./sql/segment-fares.sql",
       "./assets/fonts/SourceSans3-Regular.ttf",
     ],
   },

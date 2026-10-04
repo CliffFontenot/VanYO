@@ -5,6 +5,7 @@ import { joinTrip, type JoinFormState } from "@/app/trips/actions";
 import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
+import { useSegmentChoice } from "@/components/segment-choice";
 
 const initialState: JoinFormState = {
   error: null,
@@ -41,13 +42,25 @@ export function JoinTripForm({
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
   const [held, setHeld] = useState<HeldShare | null>(null);
+  const choice = useSegmentChoice();
   if (state.sharePath && held?.path !== state.sharePath) {
     setHeld({ path: state.sharePath, url: state.shareUrl });
   }
 
-  if (stops.length === 0) {
+  if (stops.length < 2) {
     return null;
   }
+
+  const boardingStops = stops.slice(0, -1);
+  const fromStopId = choice?.fromStopId && stops.some((stop) => stop.id === choice.fromStopId)
+    ? choice.fromStopId
+    : (boardingStops[0]?.id ?? "");
+  const fromIndex = stops.findIndex((stop) => stop.id === fromStopId);
+  const dropStops = stops.slice(fromIndex + 1);
+  const toStopId = choice?.toStopId && dropStops.some((stop) => stop.id === choice.toStopId)
+    ? choice.toStopId
+    : (dropStops[dropStops.length - 1]?.id ?? "");
+  const shownPrice = choice?.priceRon ?? priceRon;
 
   return (
     <form suppressHydrationWarning action={formAction} className="mt-4 rounded-3xl border border-line bg-card p-4">
@@ -75,7 +88,7 @@ export function JoinTripForm({
       <fieldset disabled={pending} className="mt-4">
         <legend className="text-sm font-semibold">Oprirea de urcare</legend>
         <div className="mt-2 grid gap-2">
-          {stops.map((stop) => (
+          {boardingStops.map((stop) => (
             <label
               key={stop.id}
               className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 text-base"
@@ -84,6 +97,30 @@ export function JoinTripForm({
                 type="radio"
                 name="stopId"
                 value={stop.id}
+                checked={stop.id === fromStopId}
+                onChange={() => choice?.setFromStopId(stop.id)}
+                required
+                className="size-4 accent-pine"
+              />
+              <span className="min-w-0 break-words">{stop.name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset disabled={pending} className="mt-4">
+        <legend className="text-sm font-semibold">Cobor la</legend>
+        <div className="mt-2 grid gap-2">
+          {dropStops.map((stop) => (
+            <label
+              key={stop.id}
+              className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 text-base"
+            >
+              <input suppressHydrationWarning
+                type="radio"
+                name="toStopId"
+                value={stop.id}
+                checked={stop.id === toStopId}
+                onChange={() => choice?.setToStopId(stop.id)}
                 required
                 className="size-4 accent-pine"
               />
@@ -123,7 +160,7 @@ export function JoinTripForm({
           <TestBadge />
           {stripeEnabled ? <TestModeBadge /> : null}
         </div>
-        <p className="mt-1 font-display text-2xl tabular-nums text-pine-deep">{formatRon(priceRon)}</p>
+        <p className="mt-1 font-display text-2xl tabular-nums text-pine-deep">{formatRon(shownPrice)}</p>
         <p className="mt-2 text-sm leading-6 text-muted">
           {stripeEnabled
             ? "TEST MODE. Stripe Checkout de test, în RON. Suma o stabilește serverul."

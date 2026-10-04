@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DelayReportForm } from "@/components/delay-report-form";
 import { JoinTripForm } from "@/components/join-trip-form";
+import { SegmentChoiceProvider, SegmentPriceText, SegmentSeatsText } from "@/components/segment-choice";
 import { RememberReferral } from "@/components/remember-referral";
 import { RunLabel } from "@/components/run-label";
 import { SampleBadge } from "@/components/sample-badge";
@@ -11,8 +12,9 @@ import { TripPosition } from "@/components/trip-position";
 import { TripRoute } from "@/components/trip-route";
 import { WaitingCounts } from "@/components/waiting-counts";
 import { readBoardings, waitingForTrip } from "@/lib/boardings";
-import { getDeparture } from "@/lib/departures";
-import { formatDateRo, formatRon, formatSeats } from "@/lib/format";
+import { fareFor, pairQuotes, resolveTripSegment } from "@/lib/segment-fares";
+import { getDeparture, tripSeatCapacity } from "@/lib/departures";
+import { formatDateRo, formatRon } from "@/lib/format";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { currentInstant } from "@/lib/phone-position";
 import { positionForTrip, readPositions } from "@/lib/positions";
@@ -29,6 +31,7 @@ export async function generateMetadata(
   props: PageProps<"/trips/[id]">,
 ): Promise<Metadata> {
   const { id } = await props.params;
+  const search = await props.searchParams;
   const trip = await getDeparture(id);
   if (!trip) {
     return shareMetadata({
@@ -36,10 +39,16 @@ export async function generateMetadata(
       description: "Cursa nu este pe Drum Bun.",
     });
   }
-  const route = `${trip.fromStopName} → ${trip.toStopName}`;
+  const segment = await resolveTripSegment(trip, readParam(search.from), readParam(search.to));
+  const fare = (await fareFor(trip, segment.fromStopId, segment.toStopId)) ?? trip.priceRon;
+  const route = `${segment.fromName} → ${segment.toName}`;
   return shareMetadata({
     title: route,
-    description: `${route}, ${formatDateRo(trip.date)}. Plecare ${trip.departsAt}, sosire ${trip.arrivesAt}. ${formatRon(trip.priceRon)}.`,
+    description: `${route}, ${formatDateRo(trip.date)}. Plecare ${trip.departsAt}, sosire ${trip.arrivesAt}. ${formatRon(fare)}.`,
+    image: {
+      url: `/og/cursa?id=${encodeURIComponent(trip.id)}&from=${encodeURIComponent(segment.fromStopId)}&to=${encodeURIComponent(segment.toStopId)}`,
+      alt: route,
+    },
   });
 }
 
@@ -65,8 +74,15 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
   const runCode = runForTrip(trip.id, trip.date, runs);
   const waiting = waitingForTrip(trip, boardings);
   const route = shownStops(trip);
-  const stops = route.slice(0, -1);
-  const resultsHref = `/trips?from=${trip.fromStopId}&to=${trip.toStopId}&date=${trip.date}`;
+  const fromQuery = readParam(search.from);
+  const toQuery = readParam(search.to);
+  const segment = await resolveTripSegment(trip, fromQuery, toQuery);
+  const capacity = await tripSeatCapacity(trip.id);
+  const quotes = capacity === null ? [] : await pairQuotes(trip, capacity);
+  const selected = quotes.find((quote) => quote.fromStopId === segment.fromStopId && quote.toStopId === segment.toStopId);
+  const resultsFrom = fromQuery || trip.fromStopId;
+  const resultsTo = toQuery || trip.toStopId;
+  const resultsHref = `/trips?from=${encodeURIComponent(resultsFrom)}&to=${encodeURIComponent(resultsTo)}&date=${trip.date}`;
 
   return (
     <article>
@@ -97,18 +113,34 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         <p className="mt-2 text-sm leading-6 text-muted">{RIDER_REPORT_NOTE}</p>
       ) : null}
 
+      <SegmentChoiceProvider
+        key={`${trip.id}:${segment.fromStopId}:${segment.toStopId}`}
+        initialFrom={segment.fromStopId}
+        initialTo={segment.toStopId}
+        stopIds={route.map((stop) => stop.id)}
+        quotes={quotes.map((quote) => ({
+          fromStopId: quote.fromStopId,
+          toStopId: quote.toStopId,
+          priceRon: quote.priceRon,
+          seatsLeft: quote.seatsLeft,
+        }))}
+        fallbackPrice={selected?.priceRon ?? trip.priceRon}
+        fallbackSeats={selected?.seatsLeft ?? trip.seatsLeft}
+      >
       <div className="mt-6 rounded-3xl border border-line bg-card p-4">
         <TripRoute trip={trip} large />
         <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-4 text-sm">
           <div>
             <dt className="text-muted">Preț</dt>
             <dd className="mt-1 font-display text-2xl tabular-nums text-pine-deep">
-              {formatRon(trip.priceRon)}
+              <SegmentPriceText />
             </dd>
           </div>
           <div>
             <dt className="text-muted">Locuri libere</dt>
-            <dd className="mt-1 text-base font-semibold">{formatSeats(trip.seatsLeft)}</dd>
+            <dd className="mt-1 text-base font-semibold">
+              <SegmentSeatsText />
+            </dd>
           </div>
           <div className="col-span-2">
             <dt className="text-muted">Operator</dt>
@@ -139,12 +171,13 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       <JoinTripForm
         tripId={trip.id}
         tripDate={trip.date}
-        priceRon={trip.priceRon}
-        stops={stops.map((stop) => ({ id: stop.id, name: stop.name }))}
+        priceRon={selected?.priceRon ?? trip.priceRon}
+        stops={route.map((stop) => ({ id: stop.id, name: stop.name }))}
         stripeEnabled={stripeEnabled}
         paymentCancelled={paymentCancelled}
         referralCode={referralCode}
       />
+      </SegmentChoiceProvider>
       <p className="mt-4 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-6 text-ink">
         Acestea sunt date {trip.label}.{" "}
         {stripeEnabled

@@ -16,6 +16,8 @@ export type Boarding = {
   date: string;
   name: string;
   stopId: string;
+  /** Null means the rider stays on until the end of the trip. */
+  toStopId: string | null;
   source: "rider";
   reportedAt: string;
 };
@@ -39,6 +41,7 @@ type BoardingRow = {
   trip_date: string;
   name: string;
   stop_id: string;
+  to_stop_id: string | null;
   source: string;
   reported_at: string;
 };
@@ -47,7 +50,7 @@ export async function readBoardings(): Promise<Boarding[]> {
   await connection();
   const rows = await query(
     (sql) => sql<BoardingRow[]>`
-      SELECT id, trip_id, trip_date, name, stop_id, source, reported_at
+      SELECT id, trip_id, trip_date, name, stop_id, to_stop_id, source, reported_at
       FROM boardings
       ORDER BY reported_at, id
     `,
@@ -71,14 +74,17 @@ export async function saveBoarding(input: {
   date: string;
   name: string;
   stopId: string;
+  toStopId: string | null;
   referralCode?: string | null;
 }): Promise<Boarding> {
   const name = cleanName(input.name);
+  const toStopId = input.toStopId && input.toStopId !== input.stopId ? input.toStopId : null;
   if (
     !name ||
     !TRIP_ID_PATTERN.test(input.tripId) ||
     !isIsoDate(input.date) ||
-    !STORED_STOP_ID.test(input.stopId)
+    !STORED_STOP_ID.test(input.stopId) ||
+    (toStopId !== null && !STORED_STOP_ID.test(toStopId))
   ) {
     throw new Error("Boarding is invalid.");
   }
@@ -88,17 +94,18 @@ export async function saveBoarding(input: {
   const rows = await query(
     (sql) => sql<BoardingRow[]>`
       INSERT INTO boardings (
-        id, trip_id, trip_date, name, name_key, stop_id, source, reported_at, referral_code
+        id, trip_id, trip_date, name, name_key, stop_id, to_stop_id, source, reported_at, referral_code
       ) VALUES (
         ${`board-${crypto.randomUUID()}`}, ${input.tripId}, ${input.date}, ${name},
-        ${key}, ${input.stopId}, ${"rider"}, ${new Date().toISOString()}, ${referralCode}
+        ${key}, ${input.stopId}, ${toStopId}, ${"rider"}, ${new Date().toISOString()}, ${referralCode}
       )
       ON CONFLICT (trip_id, trip_date, name_key)
       DO UPDATE SET
         name = EXCLUDED.name,
         stop_id = EXCLUDED.stop_id,
+        to_stop_id = EXCLUDED.to_stop_id,
         referral_code = COALESCE(boardings.referral_code, EXCLUDED.referral_code)
-      RETURNING id, trip_id, trip_date, name, stop_id, source, reported_at
+      RETURNING id, trip_id, trip_date, name, stop_id, to_stop_id, source, reported_at
     `,
   );
   const saved = rows[0] ? parseBoarding(rowToValue(rows[0])) : null;
@@ -215,6 +222,7 @@ function rowToValue(row: BoardingRow): unknown {
     date: row.trip_date,
     name: row.name,
     stopId: row.stop_id,
+    toStopId: row.to_stop_id,
     source: row.source,
     reportedAt: row.reported_at,
   };
@@ -236,6 +244,7 @@ function parseBoarding(value: unknown): Boarding | null {
     return null;
   }
   const { id, tripId, date, name, stopId, source, reportedAt } = value;
+  const toStopId = value.toStopId === undefined || value.toStopId === null ? null : value.toStopId;
   if (typeof id !== "string" || id.length === 0) {
     return null;
   }
@@ -251,13 +260,16 @@ function parseBoarding(value: unknown): Boarding | null {
   if (typeof stopId !== "string" || !STORED_STOP_ID.test(stopId)) {
     return null;
   }
+  if (toStopId !== null && (typeof toStopId !== "string" || !STORED_STOP_ID.test(toStopId))) {
+    return null;
+  }
   if (source !== "rider") {
     return null;
   }
   if (typeof reportedAt !== "string" || reportedAt.length === 0) {
     return null;
   }
-  return { id, tripId, date, name, stopId, source: "rider", reportedAt };
+  return { id, tripId, date, name, stopId, toStopId, source: "rider", reportedAt };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

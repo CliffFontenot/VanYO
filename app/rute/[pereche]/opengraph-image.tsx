@@ -1,4 +1,4 @@
-import { formatRon, formatTripCount } from "@/lib/format";
+import { formatPriceRange, formatTripCount } from "@/lib/format";
 import { BrandShareCard, OG_CONTENT_TYPE, OG_SIZE, RouteShareCard, cardResponse } from "@/lib/og";
 import { parseRouteSlug } from "@/lib/places";
 import { loadPairDepartures, pairEnds } from "@/lib/route-page";
@@ -30,15 +30,9 @@ export default async function Image({ params }: { params: Promise<{ pereche: str
         />,
       );
     }
-    let lowest: number | null = null;
-    for (const trip of trips) {
-      if (lowest === null || trip.priceRon < lowest) {
-        lowest = trip.priceRon;
-      }
-    }
     detail = "Următoarele 7 zile";
     countLabel = formatTripCount(trips.length);
-    priceLabel = lowest === null ? null : `de la ${formatRon(lowest)}`;
+    priceLabel = formatPriceRange(trips.map((trip) => trip.segment?.priceRon ?? trip.priceRon));
   } catch {
     console.error("[rute] preview card failed");
   }

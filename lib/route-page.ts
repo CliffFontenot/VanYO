@@ -198,9 +198,11 @@ export function routeStructuredData(input: {
           provider: { "@type": "Organization", name: trip.operator },
           offers: {
             "@type": "Offer",
-            price: trip.priceRon,
+            price: trip.segment?.priceRon ?? trip.priceRon,
             priceCurrency: "RON",
-            url: `${input.origin}/trips/${trip.id}`,
+            url: trip.segment
+              ? `${input.origin}/trips/${trip.id}?from=${encodeURIComponent(trip.segment.fromToken)}&to=${encodeURIComponent(trip.segment.toToken)}`
+              : `${input.origin}/trips/${trip.id}`,
           },
         },
       })),

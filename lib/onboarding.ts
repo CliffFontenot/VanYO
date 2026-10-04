@@ -1,5 +1,6 @@
 import { addDays, isoWeekday } from "@/lib/format";
 import { isLatitude, isLongitude } from "@/lib/phone-position";
+import { FARE_RANGE_ERROR } from "@/lib/segment-fare-math";
 import { cleanPickupName, cleanStopName } from "@/lib/stop-name";
 
 export const WEEKDAYS = [
@@ -41,11 +42,18 @@ export type NewStopDraft = {
 };
 export type StopDraft = ExistingStopDraft | NewStopDraft;
 
+export type FareOverrideDraft = {
+  fromIndex: number;
+  toIndex: number;
+  priceRon: number;
+};
+
 export type RouteDraft = {
   stops: StopDraft[];
   weekdays: number[];
   departsAt: string;
   priceRon: number;
+  fareOverrides: FareOverrideDraft[];
 };
 
 /** One direction (dus or întors) can hold several departures. */
@@ -121,7 +129,11 @@ export function parseRouteDraft(value: unknown): { ok: true; route: RouteDraft }
   if (typeof priceRon !== "number" || !Number.isInteger(priceRon) || priceRon < 1 || priceRon > 999) {
     return { ok: false, error: "Prețul trebuie să fie un număr întreg de RON." };
   }
-  return { ok: true, route: { stops, weekdays, departsAt, priceRon } };
+  const fareOverrides = parseFareOverrides(value.fareOverrides, stops.length, priceRon);
+  if (!fareOverrides) {
+    return { ok: false, error: FARE_RANGE_ERROR };
+  }
+  return { ok: true, route: { stops, weekdays, departsAt, priceRon, fareOverrides } };
 }
 
 export function parseDirectionDraft(
@@ -151,6 +163,46 @@ export function parseOptionalDirection(
     return { ok: true, direction: null };
   }
   return parseDirectionDraft(value);
+}
+
+function parseFareOverrides(value: unknown, stopCount: number, fullPriceRon: number): FareOverrideDraft[] | null {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const last = stopCount - 1;
+  const overrides: FareOverrideDraft[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return null;
+    }
+    const fromIndex = item.fromIndex;
+    const toIndex = item.toIndex;
+    const priceRon = item.priceRon;
+    if (
+      typeof fromIndex !== "number" ||
+      typeof toIndex !== "number" ||
+      typeof priceRon !== "number" ||
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      !Number.isInteger(priceRon)
+    ) {
+      return null;
+    }
+    if (fromIndex < 0 || toIndex <= fromIndex || toIndex > last) {
+      return null;
+    }
+    if (fromIndex === 0 && toIndex === last) {
+      continue;
+    }
+    if (priceRon < 1 || priceRon > fullPriceRon) {
+      return null;
+    }
+    overrides.push({ fromIndex, toIndex, priceRon });
+  }
+  return overrides;
 }
 
 function parseWeekdays(value: unknown): number[] | null {

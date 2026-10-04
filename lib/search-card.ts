@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { searchDepartures } from "@/lib/departures";
-import { formatDateRo, formatRon, formatTripCount } from "@/lib/format";
+import { formatDateRo, formatPriceRange, formatTripCount } from "@/lib/format";
 import { parseSearch } from "@/lib/search";
 import { searchToken } from "@/lib/trip-match";
 
@@ -35,17 +35,11 @@ export async function searchCardFor(from: string, to: string, date: string): Pro
     return null;
   }
   const trips = await listedTrips(from, to, date);
-  let lowest: number | null = null;
-  for (const trip of trips) {
-    if (lowest === null || trip.priceRon < lowest) {
-      lowest = trip.priceRon;
-    }
-  }
   const fromName = parsed.from.label;
   const toName = parsed.to.label;
   const dateLabel = formatDateRo(parsed.date);
   const countLabel = formatTripCount(trips.length);
-  const priceLabel = lowest === null ? null : `de la ${formatRon(lowest)}`;
+  const priceLabel = formatPriceRange(trips.map((trip) => trip.segment?.priceRon ?? trip.priceRon));
   const description = priceLabel
     ? `${fromName} → ${toName}, ${dateLabel}. ${countLabel}. ${priceLabel}.`
     : `${fromName} → ${toName}, ${dateLabel}. ${countLabel}.`;

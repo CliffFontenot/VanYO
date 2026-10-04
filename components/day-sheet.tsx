@@ -8,6 +8,7 @@ import type { TripLabel } from "@/lib/trips";
 export type DaySheetRider = {
   id: string;
   name: string;
+  legLabel: string | null;
   statusLabel: ShownPaymentStatus;
   amountRon: number | null;
   stripeTestMode: boolean;
@@ -126,7 +127,8 @@ export function DaySheet({ view }: { view: DaySheetView }) {
                 <ul className="mt-1 flex flex-col gap-1">
                   {stop.riders.map((rider) => (
                     <li key={rider.id} className="text-sm break-words">
-                      {rider.name} · {rider.statusLabel}
+                      {rider.name}
+                      {rider.legLabel ? ` · ${rider.legLabel}` : ""} · {rider.statusLabel}
                       {rider.amountRon !== null ? ` · ${formatRon(rider.amountRon)}` : ""}
                       {rider.stripeTestMode ? " · TEST MODE" : ""}
                     </li>

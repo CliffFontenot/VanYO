@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { query, transaction, type Tx } from "@/lib/db";
 import { storedReferralCode } from "@/lib/referral";
+import { routeStops } from "@/lib/route-stops";
+import { holdFromPayment, occupancyOn } from "@/lib/segment-seats";
 import {
   CANCELLED_STATUS,
   PAID_STATUS,
@@ -41,6 +43,8 @@ type PaymentRow = {
   paid_at: string | null;
   cancelled_at: string | null;
   stripe_session_id: string | null;
+  from_stop_id: string | null;
+  to_stop_id: string | null;
 };
 
 export async function readPayments(): Promise<TestPayment[]> {
@@ -49,7 +53,7 @@ export async function readPayments(): Promise<TestPayment[]> {
     (sql) => sql<PaymentRow[]>`
       SELECT
         id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-        status, paid_at, cancelled_at, stripe_session_id
+        status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
       FROM payments
       ORDER BY id
     `,
@@ -78,7 +82,10 @@ export async function saveTestPayment(input: {
   headcount: number;
   capacity: number;
   referralCode?: string | null;
+  fromStopId?: string | null;
+  toStopId?: string | null;
 }): Promise<SavePaymentResult> {
+  const stops = paymentStops(input.fromStopId, input.toStopId);
   assertPaymentInput(input);
   const referralCode = await storedReferralCode(input.referralCode);
 
@@ -86,7 +93,7 @@ export async function saveTestPayment(input: {
     await lockTripSeats(tx, input.tripId);
     const current = await paymentBySubject(tx, input.subject, input.subjectId);
     const except = { subject: input.subject, subjectId: input.subjectId };
-    const taken = await paidHeadcount(tx, input.tripId, input.date, except);
+    const taken = await takenOnSegment(tx, input.tripId, input.date, stops.fromStopId, stops.toStopId, except);
     if (taken + input.headcount > input.capacity) {
       return { ok: false, reason: "full" };
     }
@@ -104,6 +111,8 @@ export async function saveTestPayment(input: {
       paidAt: new Date().toISOString(),
       cancelledAt: null,
       stripeSessionId: null,
+      fromStopId: stops.fromStopId,
+      toStopId: stops.toStopId,
     };
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
@@ -123,7 +132,10 @@ export async function saveUnpaidCheckout(input: {
   headcount: number;
   capacity: number;
   referralCode?: string | null;
+  fromStopId?: string | null;
+  toStopId?: string | null;
 }): Promise<UnpaidCheckoutResult> {
+  const stops = paymentStops(input.fromStopId, input.toStopId);
   assertPaymentInput(input);
   const referralCode = await storedReferralCode(input.referralCode);
 
@@ -135,7 +147,7 @@ export async function saveUnpaidCheckout(input: {
     }
 
     const except = { subject: input.subject, subjectId: input.subjectId };
-    const taken = await paidHeadcount(tx, input.tripId, input.date, except);
+    const taken = await takenOnSegment(tx, input.tripId, input.date, stops.fromStopId, stops.toStopId, except);
     if (taken + input.headcount > input.capacity) {
       return { ok: false, reason: "full" };
     }
@@ -145,7 +157,9 @@ export async function saveUnpaidCheckout(input: {
       current.tripId === input.tripId &&
       current.date === input.date &&
       current.amountRon === input.amountRon &&
-      current.headcount === input.headcount;
+      current.headcount === input.headcount &&
+      current.fromStopId === stops.fromStopId &&
+      current.toStopId === stops.toStopId;
     const payment: TestPayment = {
       id: current?.id ?? `pay-${crypto.randomUUID()}`,
       label: TEST_PAYMENT_LABEL,
@@ -159,6 +173,8 @@ export async function saveUnpaidCheckout(input: {
       paidAt: null,
       cancelledAt: null,
       stripeSessionId: sameDraft ? current.stripeSessionId : null,
+      fromStopId: stops.fromStopId,
+      toStopId: stops.toStopId,
     };
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
@@ -243,10 +259,14 @@ export async function markStripePaymentAchitat(input: {
       return { ok: false, reason: "mismatch" };
     }
 
-    const taken = await paidHeadcount(tx, current.tripId, current.date, {
-      subject: current.subject,
-      subjectId: current.subjectId,
-    });
+    const taken = await takenOnSegment(
+      tx,
+      current.tripId,
+      current.date,
+      current.fromStopId,
+      current.toStopId,
+      { subject: current.subject, subjectId: current.subjectId },
+    );
     if (taken + current.headcount > input.capacity) {
       return { ok: false, reason: "full" };
     }
@@ -307,16 +327,25 @@ async function lockTripSeats(tx: Tx, tripId: string): Promise<void> {
   await tx`SELECT id FROM trips WHERE id = ${tripId} FOR UPDATE`;
 }
 
-async function paidHeadcount(
+/**
+ * Busiest leg on the requested segment, inside the seat lock.
+ * A payment with no stops uses its boarding and rides to the end, or the whole trip.
+ */
+async function takenOnSegment(
   tx: Tx,
   tripId: string,
   date: string,
+  fromStopId: string | null,
+  toStopId: string | null,
   except?: { subject: PaymentSubject; subjectId: string },
 ): Promise<number> {
   const subject = except?.subject ?? "";
   const subjectId = except?.subjectId ?? "";
-  const rows = await tx<{ taken: number }[]>`
-    SELECT COALESCE(SUM(headcount), 0)::int AS taken
+  const stopIds = await itineraryStopIds(tx, tripId);
+  const paymentRows = await tx<PaymentRow[]>`
+    SELECT
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE trip_id = ${tripId}
       AND trip_date = ${date}
@@ -324,7 +353,65 @@ async function paidHeadcount(
       AND label = ${TEST_PAYMENT_LABEL}
       AND NOT (subject = ${subject} AND subject_id = ${subjectId})
   `;
-  return Number(rows[0]?.taken ?? 0);
+  const boardingRows = await tx<{ id: string; stop_id: string; to_stop_id: string | null }[]>`
+    SELECT id, stop_id, to_stop_id
+    FROM boardings
+    WHERE trip_id = ${tripId} AND trip_date = ${date}
+  `;
+  const boardings = new Map(
+    boardingRows.map((row) => [row.id, { id: row.id, stopId: row.stop_id, toStopId: row.to_stop_id }]),
+  );
+  const holds = paymentRows.flatMap((row) => {
+    const payment = toPayment(row);
+    return payment ? [holdFromPayment(payment, boardings.get(payment.subjectId))] : [];
+  });
+  if (stopIds.length < 2) {
+    return holds.reduce((sum, hold) => sum + hold.headcount, 0);
+  }
+  const used = occupancyOn(stopIds, holds, fromStopId, toStopId);
+  if (used === null) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return used;
+}
+
+async function itineraryStopIds(tx: Tx, tripId: string): Promise<string[]> {
+  const [trip] = await tx<{
+    from_stop_id: string;
+    to_stop_id: string;
+    departure_id: string | null;
+    route_id: string | null;
+  }[]>`
+    SELECT from_stop_id, to_stop_id, departure_id, route_id
+    FROM trips
+    WHERE id = ${tripId}
+  `;
+  if (!trip) {
+    return [];
+  }
+  if (trip.departure_id) {
+    const rows = await tx<{ stop_id: string }[]>`
+      SELECT stop_id
+      FROM driver_departure_stops
+      WHERE departure_id = ${trip.departure_id}
+      ORDER BY position
+    `;
+    if (rows.length >= 2) {
+      return rows.map((row) => row.stop_id);
+    }
+  }
+  if (trip.route_id) {
+    const rows = await tx<{ stop_id: string }[]>`
+      SELECT stop_id
+      FROM driver_route_stops
+      WHERE route_id = ${trip.route_id}
+      ORDER BY position
+    `;
+    if (rows.length >= 2) {
+      return rows.map((row) => row.stop_id);
+    }
+  }
+  return routeStops(trip.from_stop_id, trip.to_stop_id).map((stop) => stop.id);
 }
 
 async function paymentBySubject(
@@ -335,7 +422,7 @@ async function paymentBySubject(
   const rows = await tx<PaymentRow[]>`
     SELECT
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE subject = ${subject} AND subject_id = ${subjectId}
     FOR UPDATE
@@ -347,7 +434,7 @@ async function paymentById(tx: Tx, id: string): Promise<TestPayment | null> {
   const rows = await tx<PaymentRow[]>`
     SELECT
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE id = ${id}
   `;
@@ -358,7 +445,7 @@ async function paymentByIdForUpdate(tx: Tx, id: string): Promise<TestPayment | n
   const rows = await tx<PaymentRow[]>`
     SELECT
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE id = ${id}
     FOR UPDATE
@@ -384,6 +471,8 @@ async function writePayment(
         paid_at = ${payment.paidAt},
         cancelled_at = ${payment.cancelledAt},
         stripe_session_id = ${payment.stripeSessionId},
+        from_stop_id = ${payment.fromStopId},
+        to_stop_id = ${payment.toStopId},
         referral_code = COALESCE(referral_code, ${referralCode})
       WHERE id = ${payment.id}
     `;
@@ -392,12 +481,12 @@ async function writePayment(
   await tx`
     INSERT INTO payments (
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id, referral_code
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id, referral_code
     ) VALUES (
       ${payment.id}, ${payment.label}, ${payment.subject}, ${payment.subjectId},
       ${payment.tripId}, ${payment.date}, ${payment.amountRon}, ${payment.headcount},
       ${payment.status}, ${payment.paidAt}, ${payment.cancelledAt}, ${payment.stripeSessionId},
-      ${referralCode}
+      ${payment.fromStopId}, ${payment.toStopId}, ${referralCode}
     )
   `;
 }
@@ -424,7 +513,30 @@ function toPayment(row: PaymentRow): TestPayment | null {
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
     stripeSessionId: row.stripe_session_id,
+    fromStopId: row.from_stop_id,
+    toStopId: row.to_stop_id,
   });
+}
+
+const STORED_STOP_ID = /^[a-z0-9-]{1,80}$/;
+
+function paymentStops(
+  fromStopId: string | null | undefined,
+  toStopId: string | null | undefined,
+): { fromStopId: string | null; toStopId: string | null } {
+  const from = cleanPaymentStop(fromStopId);
+  const to = cleanPaymentStop(toStopId);
+  return { fromStopId: from, toStopId: to && to !== from ? to : null };
+}
+
+function cleanPaymentStop(value: string | null | undefined): string | null {
+  if (value == null || value === "") {
+    return null;
+  }
+  if (!STORED_STOP_ID.test(value)) {
+    throw new Error("Payment is invalid.");
+  }
+  return value;
 }
 
 function parsePayments(raw: string): TestPayment[] {

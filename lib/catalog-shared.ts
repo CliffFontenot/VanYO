@@ -80,6 +80,18 @@ export type StoredSampleTrip = {
   seatsLeft: number;
 };
 
+/** Fare and free seats for one boarding stop to a later drop-off. The full-trip price stays on `priceRon`. */
+export type TripSegmentQuote = {
+  fromStopId: string;
+  toStopId: string;
+  fromName: string;
+  toName: string;
+  fromToken: string;
+  toToken: string;
+  priceRon: number;
+  seatsLeft: number;
+};
+
 export type Trip = {
   id: string;
   label: TripLabel;
@@ -95,10 +107,15 @@ export type Trip = {
   durationMinutes: number;
   priceRon: number;
   operator: string;
+  /** Capacity in stored rows. Lists reduce it to seats free on the relevant segment. */
   seatsLeft: number;
   locationUrl: string | null;
   /** Ordered calls, including the destination. Null uses the stops between the cities. */
   itinerary: { id: string; name: string; cityId: string }[] | null;
+  /** Driver departure that owns fare overrides. SAMPLE trips have none. */
+  departureId: string | null;
+  /** Set on search rows. Absent on the admin list, which keeps the whole-trip price. */
+  segment?: TripSegmentQuote;
   listingStatus: "public" | "pending" | "rejected";
 };
 
@@ -298,6 +315,7 @@ export function materializeSampleTrip(
     seatsLeft: trip.seatsLeft,
     locationUrl: null,
     itinerary: null,
+    departureId: null,
     listingStatus: "public",
   };
 }

@@ -130,7 +130,7 @@ export async function loadRoadOptions(input: {
   if (distanceMeters(start, end) / 1000 > ROAD_MAX_STRAIGHT_KM) {
     return { error: ROAD_TOO_LONG_ERROR };
   }
-  const key = routeCacheKey(start, end);
+  const key = roadCacheKey(start, end);
   const cached = await readCached(key, isRoadList);
   if (cached) {
     return { roads: cached, notice: cached.some((road) => road.places.length > 0) ? null : PLACES_NOTICE };
@@ -344,7 +344,7 @@ function toRoadChoice(
 
 /** Minutes already stored for this pair. Does not call OSRM. */
 export async function cachedDrivingMinutes(start: LatLng, end: LatLng): Promise<number | null> {
-  const cached = await readCached(routeCacheKey(start, end), isRoadList);
+  const cached = await readCached(roadCacheKey(start, end), isRoadList);
   const road = cached?.[0];
   if (!road) {
     return null;
@@ -665,9 +665,83 @@ async function writeCache(key: string, payload: OsmPoint[] | RoadChoice[]): Prom
   }
 }
 
-function routeCacheKey(start: LatLng, end: LatLng): string {
+/** Cache key for one pin pair. Four decimal places, same string the route cache already writes. */
+export function roadCacheKey(start: LatLng, end: LatLng): string {
   const part = (point: LatLng) => `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`;
   return `route:${part(start)}:${part(end)}`;
+}
+
+function metersFromRoadDetail(detail: string): number | null {
+  const km = /(\d+)\s*km/.exec(detail);
+  if (!km) {
+    return null;
+  }
+  const value = Number(km[1]);
+  return value > 0 ? value * 1000 : null;
+}
+
+/**
+ * Road metres already stored for these pairs. Does not call OSRM.
+ * A pair missing from the 7-day cache is omitted; the caller uses straight-line distance.
+ */
+export async function cachedRoadMeters(
+  pairs: readonly { start: LatLng; end: LatLng }[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (pairs.length === 0) {
+    return result;
+  }
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const pair of pairs) {
+    const key = roadCacheKey(pair.start, pair.end);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const memory = osmState().memory.get(key);
+    if (memory && Date.now() - memory.at < CACHE_MS) {
+      const meters = metersFromCachedRoads(memory.payload);
+      if (meters) {
+        result.set(key, meters);
+        continue;
+      }
+    }
+    missing.push(key);
+  }
+  if (missing.length === 0) {
+    return result;
+  }
+  try {
+    const rows = await query(
+      (sql) => sql<{ cache_key: string; payload: unknown }[]>`
+        SELECT cache_key, payload
+        FROM osm_cache
+        WHERE cache_key IN ${sql(missing)}
+          AND fetched_at > now() - interval '7 days'
+      `,
+    );
+    for (const row of rows) {
+      const meters = metersFromCachedRoads(row.payload);
+      if (!meters) {
+        continue;
+      }
+      result.set(row.cache_key, meters);
+      const roads = isRoadList(row.payload);
+      if (roads) {
+        osmState().memory.set(row.cache_key, { at: Date.now(), payload: roads });
+      }
+    }
+  } catch {
+    console.error("[osm] cache read failed");
+  }
+  return result;
+}
+
+function metersFromCachedRoads(payload: unknown): number | null {
+  const roads = isRoadList(payload);
+  const detail = roads?.[0]?.detail;
+  return detail ? metersFromRoadDetail(detail) : null;
 }
 
 function pin(latitude: number, longitude: number): LatLng | null {

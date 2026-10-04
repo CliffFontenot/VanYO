@@ -18,6 +18,7 @@ import { readRiderReports } from "@/lib/reports";
 import { shownStops } from "@/lib/route-stops";
 import { RUN_LABEL } from "@/lib/run";
 import { readRunStates, runForTrip } from "@/lib/run-state";
+import { boardingFares } from "@/lib/segment-fares";
 import { PAID_STATUS, UNPAID_STATUS, paidRecordFor, paidRonForTrip } from "@/lib/test-payment";
 import { RIDER_REPORT_NOTE, statusForTrip } from "@/lib/trip-status";
 
@@ -79,6 +80,7 @@ export default async function DriveSheetPage(props: SheetPageProps) {
         .map((boarding) => boarding.stopId),
     ]),
   ]);
+  const fares = await boardingFares(trip, boardings);
   const waiting = waitingRows
     .map((stop) => ({
       stopId: stop.stopId,
@@ -88,18 +90,22 @@ export default async function DriveSheetPage(props: SheetPageProps) {
         const found = paidRecordFor(payments, "boarding", rider.id);
         const payment =
           found && found.tripId === trip.id && found.date === trip.date ? found : undefined;
+        const fare = fares.get(rider.id);
+        const legLabel = fare ? `${fare.fromName} → ${fare.toName}` : null;
         if (!payment) {
           return {
             id: rider.id,
             name: rider.name,
+            legLabel,
             statusLabel: UNPAID_STATUS,
-            amountRon: trip.priceRon,
+            amountRon: fare?.priceRon ?? trip.priceRon,
             stripeTestMode: false,
           };
         }
         return {
           id: rider.id,
           name: rider.name,
+          legLabel,
           statusLabel: PAID_STATUS,
           amountRon: payment.amountRon,
           stripeTestMode: payment.stripeSessionId !== null,

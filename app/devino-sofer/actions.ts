@@ -18,6 +18,7 @@ import {
   verifyOnboardingCode,
 } from "@/lib/drivers";
 import { previewPickup } from "@/lib/pickup-points";
+import { fareCellsForGroups } from "@/lib/segment-fares";
 import {
   cleanDriverName,
   cleanPlate,
@@ -213,6 +214,49 @@ export async function previewCorridorStop(input: {
   } catch {
     console.error("[onboarding] stop preview failed");
     return { ok: false, error: "Nu am putut verifica oprirea. Încearcă din nou." };
+  }
+}
+
+export async function previewSegmentFares(input: {
+  priceRon: number;
+  stops: { key: string; name: string; latitude: number | null; longitude: number | null }[];
+}): Promise<{ fromKey: string; toKey: string; fromName: string; toName: string; suggestedRon: number }[]> {
+  const driver = await requireDriver();
+  if (!driver.ok || !Number.isInteger(input.priceRon) || input.priceRon < 1 || input.stops.length < 3) {
+    return [];
+  }
+  const stops = input.stops.slice(0, 16).flatMap((stop) => {
+    if (typeof stop.key !== "string" || typeof stop.name !== "string" || stop.key.length > 80) {
+      return [];
+    }
+    return [
+      {
+        id: stop.key,
+        name: stop.name.slice(0, 80),
+        latitude: typeof stop.latitude === "number" ? stop.latitude : null,
+        longitude: typeof stop.longitude === "number" ? stop.longitude : null,
+      },
+    ];
+  });
+  if (stops.length < 3) {
+    return [];
+  }
+  try {
+    const [cells] = await fareCellsForGroups([
+      { key: "preview", departureId: null, fullPriceRon: input.priceRon, stops },
+    ]);
+    return (cells ?? [])
+      .filter((cell) => !cell.locked)
+      .map((cell) => ({
+        fromKey: cell.fromStopId,
+        toKey: cell.toStopId,
+        fromName: cell.fromName,
+        toName: cell.toName,
+        suggestedRon: cell.suggestedRon,
+      }));
+  } catch {
+    console.error("[onboarding] fare preview failed");
+    return [];
   }
 }
 

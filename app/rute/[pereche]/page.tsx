@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { SampleBadge } from "@/components/sample-badge";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { absoluteAppUrl } from "@/lib/app-origin";
-import { formatDateRo, formatRon, todayInBucharest } from "@/lib/format";
+import { formatDateRo, formatRon, formatSeats, todayInBucharest } from "@/lib/format";
 import { parseRouteSlug, reversePair } from "@/lib/places";
 import {
   groupDepartures,
@@ -178,12 +178,22 @@ function ServedRoute({
 }
 
 function DepartureCard({ trip }: { trip: Trip }) {
+  const fromName = trip.segment?.fromName ?? trip.fromStopName;
+  const toName = trip.segment?.toName ?? trip.toStopName;
+  const priceRon = trip.segment?.priceRon ?? trip.priceRon;
+  const params = new URLSearchParams();
+  if (trip.segment) {
+    params.set("from", trip.segment.fromToken);
+    params.set("to", trip.segment.toToken);
+  }
+  const query = params.toString();
+  const href = query ? `/trips/${trip.id}?${query}` : `/trips/${trip.id}`;
   return (
     <article className="rounded-3xl border border-line bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <SampleBadge label={trip.label} />
         <p className="font-display text-2xl leading-none tabular-nums text-pine-deep">
-          {formatRon(trip.priceRon)}
+          {formatRon(priceRon)}
         </p>
       </div>
       <p className="mt-3 text-lg font-semibold tabular-nums">
@@ -195,13 +205,17 @@ function DepartureCard({ trip }: { trip: Trip }) {
       </p>
       <p className="mt-3 text-sm">
         <span className="text-muted">Plecare </span>
-        {trip.fromStopName}
+        {fromName}
       </p>
       <p className="mt-1 text-sm">
         <span className="text-muted">Sosire </span>
-        {trip.toStopName}
+        {toName}
       </p>
-      <p className="mt-3 text-sm font-semibold break-words">{trip.operator}</p>
+      <p className="mt-3 text-sm font-semibold">{formatSeats(trip.seatsLeft)}</p>
+      <p className="mt-1 text-sm font-semibold break-words">{trip.operator}</p>
+      <Link href={href} className="mt-3 inline-flex min-h-12 items-center text-base font-semibold text-pine underline-offset-2 hover:underline">
+        Detalii
+      </Link>
     </article>
   );
 }

@@ -28,6 +28,7 @@ const OCASIE_ID_PATTERN =
 const TRIP_ID_PATTERN = /^(sample|operator)-[a-z0-9-]+$/;
 const ISO_INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const STRIPE_SESSION_ID_PATTERN = /^cs_test_[A-Za-z0-9]{8,200}$/;
+const STOP_ID_PATTERN = /^[a-z0-9-]{1,80}$/;
 
 export type TestPayment = {
   id: string;
@@ -43,6 +44,10 @@ export type TestPayment = {
   cancelledAt: string | null;
   /** Checkout Session id. Null on the local TEST path and before a session exists. */
   stripeSessionId: string | null;
+  /** Null on older rows and on ocazie: the payment covers the whole trip. */
+  fromStopId: string | null;
+  /** Null means the rider stays on until the end of the trip. */
+  toStopId: string | null;
 };
 
 export function isStripeSessionId(value: string): boolean {
@@ -156,6 +161,8 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
     paidAt,
     cancelledAt,
     stripeSessionId,
+    fromStopId,
+    toStopId,
   } = value;
   if (typeof id !== "string" || !PAYMENT_ID_PATTERN.test(id)) {
     return false;
@@ -182,6 +189,9 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
     return false;
   }
   if (!isSessionField(stripeSessionId)) {
+    return false;
+  }
+  if (!isStopField(fromStopId) || !isStopField(toStopId)) {
     return false;
   }
   if (status === UNPAID_STATUS) {
@@ -217,6 +227,8 @@ export function storedTestPayment(value: unknown): TestPayment | null {
     paidAt: value.paidAt,
     cancelledAt: value.cancelledAt,
     stripeSessionId: value.stripeSessionId === undefined ? null : value.stripeSessionId,
+    fromStopId: value.fromStopId === undefined ? null : value.fromStopId,
+    toStopId: value.toStopId === undefined ? null : value.toStopId,
   };
   return isStoredTestPayment(candidate) ? candidate : null;
 }
@@ -230,6 +242,10 @@ function subjectIdMatches(subject: PaymentSubject, subjectId: string): boolean {
 
 function isSessionField(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && isStripeSessionId(value));
+}
+
+function isStopField(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && STOP_ID_PATTERN.test(value));
 }
 
 function isIsoInstant(value: string): boolean {

@@ -3,6 +3,7 @@ import { query, transaction, type Sql, type Tx } from "@/lib/db";
 import { isDriverId } from "@/lib/drive-pin";
 import { formatDateTimeRo } from "@/lib/format";
 import { formatWeekdays } from "@/lib/onboarding";
+import { fareCellsForGroups, repointSegmentFares, type FareCell } from "@/lib/segment-fares";
 import { distanceMeters, isLatitude, isLongitude, roundCoordinate } from "@/lib/phone-position";
 import { isCityId, placeById, type CityId } from "@/lib/places";
 import { locateOnPath, type LatLng } from "@/lib/route-line";
@@ -74,6 +75,7 @@ export type RouteDepartureView = {
   departsAt: string;
   priceRon: number;
   stops: RouteStopView[];
+  fares: FareCell[];
 };
 
 export type RouteDirectionView = {
@@ -427,9 +429,32 @@ export async function readDriverRouteEditor(driverId: string): Promise<DriverRou
       departsAt: route.departs_at,
       priceRon: route.price_ron,
       stops: byDeparture.get(route.departure_id) ?? [],
+      fares: [],
     });
   }
   directions.sort((left, right) => directionRank(left.directionLabel) - directionRank(right.directionLabel));
+  const groups = directions.flatMap((direction) =>
+    direction.departures.map((departure) => ({
+      key: departure.id,
+      departureId: departure.id,
+      fullPriceRon: departure.priceRon,
+      stops: departure.stops.map((stop) => ({
+        id: stop.id,
+        name: stop.name,
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+      })),
+    })),
+  );
+  const fareGroups = await fareCellsForGroups(groups);
+  groups.forEach((group, index) => {
+    for (const direction of directions) {
+      const departure = direction.departures.find((item) => item.id === group.key);
+      if (departure) {
+        departure.fares = fareGroups[index] ?? [];
+      }
+    }
+  });
   return {
     driverId,
     driverName: driver.name ?? driver.phone,
@@ -752,6 +777,7 @@ export async function mergePickup(
       SET stop_id = ${targetId}
       WHERE stop_id = ${sourceId}
     `;
+    await repointSegmentFares(tx, sourceId, targetId);
     await tx`DELETE FROM stops WHERE id = ${sourceId}`;
     return { ok: true, tripIds };
   });

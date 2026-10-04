@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { previewCorridorStop, previewPickupPoint, searchCorridorStops } from "@/app/devino-sofer/actions";
+import { previewCorridorStop, previewPickupPoint, previewSegmentFares, searchCorridorStops } from "@/app/devino-sofer/actions";
+import { SegmentFareFields } from "@/components/segment-fare-fields";
 import { loadDepartureRoads, loadDepartureStations } from "@/lib/osm-client";
 import { PlaceField } from "@/components/place-field";
 import { ReviewMark } from "@/components/review-mark";
 import { StopPinMap } from "@/components/stop-pin-map";
 import { isCityId, type CityId } from "@/lib/corridor";
-import { MAX_DEPARTURES, MAX_STOPS, WEEKDAYS, type DirectionDraft, type RouteDraft } from "@/lib/onboarding";
+import { MAX_DEPARTURES, MAX_STOPS, WEEKDAYS, type DirectionDraft, type FareOverrideDraft, type RouteDraft } from "@/lib/onboarding";
+import { parseFareOverride } from "@/lib/segment-fare-math";
 import type { PickerChoice } from "@/lib/picker-choice";
 import { boundsAround, distanceMeters, openStreetMapEmbedBounds, ROMANIA_MAP_BOUNDS, roundCoordinate } from "@/lib/phone-position";
 import { cityName, placeById, PLACES } from "@/lib/places";
@@ -59,6 +61,7 @@ export type EditorDeparture = {
   departsAt: string;
   priceRon: string;
   roadId: string | null;
+  fareText: Record<string, string>;
 };
 
 export type EditorDirection = {
@@ -82,6 +85,7 @@ export function emptyDeparture(): EditorDeparture {
     departsAt: "",
     priceRon: "",
     roadId: null,
+    fareText: {},
   };
 }
 
@@ -141,6 +145,7 @@ export function reversedDirection(direction: EditorDirection): EditorDirection {
       departsAt: "",
       priceRon: departure.priceRon,
       roadId: null,
+      fareText: {},
     })),
   };
 }
@@ -168,6 +173,7 @@ function readDeparture(value: unknown): EditorDeparture | null {
     departsAt: typeof route.departsAt === "string" ? route.departsAt.slice(0, 5) : "",
     priceRon: typeof route.priceRon === "string" ? route.priceRon : "",
     roadId: typeof route.roadId === "string" ? route.roadId : null,
+    fareText: readFareText(route.fareText),
   };
 }
 
@@ -205,6 +211,10 @@ function toPayload(route: EditorDeparture): { ok: true; value: RouteDraft } | { 
   if (!Number.isInteger(priceRon) || priceRon < 1 || priceRon > 999) {
     return { ok: false, error: "Prețul trebuie să fie un număr întreg de RON." };
   }
+  const fares = fareOverridesFor(route, priceRon);
+  if (!fares.ok) {
+    return fares;
+  }
   const seen = new Set<string>();
   const stops: RouteDraft["stops"] = [];
   for (const stop of route.stops) {
@@ -230,8 +240,49 @@ function toPayload(route: EditorDeparture): { ok: true; value: RouteDraft } | { 
   }
   return {
     ok: true,
-    value: { stops, weekdays: route.weekdays, departsAt: route.departsAt, priceRon },
+    value: { stops, weekdays: route.weekdays, departsAt: route.departsAt, priceRon, fareOverrides: fares.overrides },
   };
+}
+
+function fareOverridesFor(
+  route: EditorDeparture,
+  priceRon: number,
+): { ok: true; overrides: FareOverrideDraft[] } | { ok: false; error: string } {
+  const last = route.stops.length - 1;
+  const overrides: FareOverrideDraft[] = [];
+  for (let fromIndex = 0; fromIndex < last; fromIndex += 1) {
+    for (let toIndex = fromIndex + 1; toIndex < route.stops.length; toIndex += 1) {
+      if (fromIndex === 0 && toIndex === last) {
+        continue;
+      }
+      const from = route.stops[fromIndex];
+      const to = route.stops[toIndex];
+      if (!from || !to) {
+        continue;
+      }
+      const parsed = parseFareOverride(route.fareText[`${from.key}|${to.key}`] ?? "", priceRon);
+      if (!parsed.ok) {
+        return parsed;
+      }
+      if (parsed.priceRon !== null) {
+        overrides.push({ fromIndex, toIndex, priceRon: parsed.priceRon });
+      }
+    }
+  }
+  return { ok: true, overrides };
+}
+
+function readFareText(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const text: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === "string" && key.length <= 180) {
+      text[key] = item;
+    }
+  }
+  return text;
 }
 
 function nearPlace(
@@ -1110,7 +1161,85 @@ function DepartureCard({
         disabled={pending}
         className={fieldClassName}
       />
+      <DepartureFares departure={departure} pending={pending} onChange={onChange} />
     </section>
+  );
+}
+
+function DepartureFares({
+  departure,
+  pending,
+  onChange,
+}: {
+  departure: EditorDeparture;
+  pending: boolean;
+  onChange: (departure: EditorDeparture) => void;
+}) {
+  const [cells, setCells] = useState<
+    { fromStopId: string; toStopId: string; fromName: string; toName: string; suggestedRon: number; overrideRon: number | null }[]
+  >([]);
+  const [loadedKey, setLoadedKey] = useState("");
+  const price = Number(departure.priceRon.trim());
+  const stopKey = departure.stops
+    .map((stop) => `${stop.key},${stop.latitude ?? ""},${stop.longitude ?? ""},${stop.name}`)
+    .join(";");
+  const previewKey = `${price}|${stopKey}`;
+  const canPreview = departure.stops.length >= 3 && Number.isInteger(price) && price >= 1 && price <= 999;
+  const shown = canPreview && loadedKey === previewKey ? cells : [];
+
+  useEffect(() => {
+    if (!canPreview) {
+      return;
+    }
+    let cancel = false;
+    const timer = setTimeout(() => {
+      void previewSegmentFares({
+        priceRon: price,
+        stops: departure.stops.map((stop) => ({
+          key: stop.key,
+          name: stop.name,
+          latitude: stop.latitude,
+          longitude: stop.longitude,
+        })),
+      }).then((result) => {
+        if (!cancel) {
+          setCells(
+            result.map((cell) => ({
+              fromStopId: cell.fromKey,
+              toStopId: cell.toKey,
+              fromName: cell.fromName,
+              toName: cell.toName,
+              suggestedRon: cell.suggestedRon,
+              overrideRon: null,
+            })),
+          );
+          setLoadedKey(previewKey);
+        }
+      });
+    }, 350);
+    return () => {
+      cancel = true;
+      clearTimeout(timer);
+    };
+  }, [canPreview, previewKey, price, departure.stops]);
+
+  if (shown.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-4">
+      <p className="text-sm font-semibold">Prețuri pe segmente</p>
+      <p className="mt-1 text-sm leading-6 text-muted">
+        Gol înseamnă prețul sugerat, care urmărește prețul întregii curse.
+      </p>
+      <SegmentFareFields
+        cells={shown}
+        pending={pending}
+        values={departure.fareText}
+        onChange={(key, value) => onChange({ ...departure, fareText: { ...departure.fareText, [key]: value } })}
+      />
+    </div>
   );
 }
 

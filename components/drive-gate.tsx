@@ -42,6 +42,7 @@ export type DriveView = {
     riders: {
       id: string;
       name: string;
+      legLabel: string | null;
       statusLabel: ShownPaymentStatus;
       amountRon: number | null;
       paidAt: string | null;
@@ -93,6 +94,7 @@ function DriveWaiting({
                 {stop.riders.map((rider) => (
                   <li key={rider.id} className="min-w-0">
                     <p className="text-sm break-words">{rider.name}</p>
+                    {rider.legLabel ? <p className="text-sm break-words text-muted">{rider.legLabel}</p> : null}
                     <TestPaymentLine
                       statusLabel={rider.statusLabel}
                       amountRon={rider.amountRon}

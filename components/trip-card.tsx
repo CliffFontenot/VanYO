@@ -21,7 +21,17 @@ export function TripCard({
   waiting: { stopId: string; stopName: string; count: number }[];
   referralCode?: string | null;
 }) {
-  const href = referralCode ? `/trips/${trip.id}?ref=${referralCode}` : `/trips/${trip.id}`;
+  const params = new URLSearchParams();
+  if (trip.segment) {
+    params.set("from", trip.segment.fromToken);
+    params.set("to", trip.segment.toToken);
+  }
+  if (referralCode) {
+    params.set("ref", referralCode);
+  }
+  const query = params.toString();
+  const href = query ? `/trips/${trip.id}?${query}` : `/trips/${trip.id}`;
+  const priceRon = trip.segment?.priceRon ?? trip.priceRon;
   return (
     <article className="rounded-3xl border border-line bg-card p-4 shadow-[0_16px_36px_-30px_rgba(28,23,18,0.8)]">
       <Link href={href} className="block rounded-2xl">
@@ -32,7 +42,7 @@ export function TripCard({
             <RunLabel code={runCode} />
           </div>
           <p className="font-display text-2xl leading-none tabular-nums text-pine-deep">
-            {formatRon(trip.priceRon)}
+            {formatRon(priceRon)}
           </p>
         </div>
         <TripRoute trip={trip} />

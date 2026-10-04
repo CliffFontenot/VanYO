@@ -4,6 +4,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { clientIp, readDriveAccess, readSignedDriverId } from "@/lib/drive-access";
 import { isDriverId } from "@/lib/drive-pin";
 import { addPickupToDeparture, removePickupFromDeparture } from "@/lib/pickup-points";
+import { saveDepartureFareOverrides } from "@/lib/segment-fares";
 
 export type PickupFormState = {
   error: string | null;
@@ -41,6 +42,45 @@ export async function addDeparturePickup(
   } catch {
     console.error("[pickup] add failed");
     return { error: "Nu am putut salva punctul. Încearcă din nou." };
+  }
+}
+
+export async function saveDepartureFares(
+  _previous: PickupFormState,
+  formData: FormData,
+): Promise<PickupFormState> {
+  const driverId = await actingDriverId(formData);
+  if (!driverId) {
+    return { error: "Intră ca șofer ca să continui." };
+  }
+  const cells: { fromStopId: string; toStopId: string; raw: string }[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("fare:") || typeof value !== "string") {
+      continue;
+    }
+    const [, fromStopId, toStopId] = key.split(":");
+    if (!fromStopId || !toStopId) {
+      continue;
+    }
+    cells.push({ fromStopId, toStopId, raw: value });
+  }
+  try {
+    const result = await saveDepartureFareOverrides({
+      driverId,
+      departureId: readText(formData, "departureId").trim(),
+      cells,
+    });
+    if (!result.ok) {
+      return { error: result.error };
+    }
+    revalidatePath("/sofer/rute");
+    revalidatePath("/trips");
+    revalidatePath("/admin");
+    refresh();
+    return { error: null };
+  } catch {
+    console.error("[fares] save failed");
+    return { error: "Nu am putut salva prețurile. Încearcă din nou." };
   }
 }
 

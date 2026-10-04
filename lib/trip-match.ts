@@ -29,12 +29,15 @@ export function tripStops(trip: {
   return shownStops(trip);
 }
 
-/** True when `from` appears on the ordered itinerary and `to` appears later. */
-export function itineraryCovers(
+/**
+ * First stop that matches `from`, then the next stop that matches `to`.
+ * Null when the pair is not on the ordered itinerary.
+ */
+export function segmentStopIds(
   stops: readonly { id: string; cityId: string }[],
   from: SearchEnd,
   to: SearchEnd,
-): boolean {
+): { fromStopId: string; toStopId: string } | null {
   let start = -1;
   for (let index = 0; index < stops.length; index += 1) {
     const stop = stops[index];
@@ -43,16 +46,26 @@ export function itineraryCovers(
       break;
     }
   }
-  if (start < 0) {
-    return false;
+  const origin = start >= 0 ? stops[start] : undefined;
+  if (!origin) {
+    return null;
   }
   for (let index = start + 1; index < stops.length; index += 1) {
     const stop = stops[index];
     if (stop && endMatches(stop, to)) {
-      return true;
+      return { fromStopId: origin.id, toStopId: stop.id };
     }
   }
-  return false;
+  return null;
+}
+
+/** True when `from` appears on the ordered itinerary and `to` appears later. */
+export function itineraryCovers(
+  stops: readonly { id: string; cityId: string }[],
+  from: SearchEnd,
+  to: SearchEnd,
+): boolean {
+  return segmentStopIds(stops, from, to) !== null;
 }
 
 function endMatches(stop: { id: string; cityId: string }, end: SearchEnd): boolean {

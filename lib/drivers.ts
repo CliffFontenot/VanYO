@@ -4,6 +4,7 @@ import { ensureCityStop } from "@/lib/city-stop";
 import { isCityId, type CityId } from "@/lib/corridor";
 import { plannedDurationMinutes } from "@/lib/drive-time";
 import { query, transaction, type Sql, type Tx } from "@/lib/db";
+import { insertDepartureFareOverrides } from "@/lib/segment-fares";
 import { isDriverId } from "@/lib/drive-pin";
 import { clockAfter, clockInBucharest, minutesBetween, todayInBucharest } from "@/lib/format";
 import {
@@ -712,6 +713,16 @@ async function insertDirection(
       )
     `;
     await insertDepartureStops(tx, departureId, departure.stops);
+    const savedFares = await insertDepartureFareOverrides(
+      tx,
+      departureId,
+      departure.stops.map((stop) => stop.id),
+      departure.priceRon,
+      departure.fareOverrides,
+    );
+    if (!savedFares.ok) {
+      return savedFares;
+    }
     for (const date of departure.dates) {
       tripRows.push(
         tripInsert({
@@ -742,6 +753,7 @@ type PreparedDeparture = {
   departsAt: string;
   arrivesAt: string;
   priceRon: number;
+  fareOverrides: RouteDraft["fareOverrides"];
   fromStopId: StopId;
   toStopId: StopId;
   dates: string[];
@@ -806,6 +818,7 @@ async function prepareDeparture(
       departsAt: draft.departsAt,
       arrivesAt,
       priceRon: draft.priceRon,
+      fareOverrides: draft.fareOverrides,
       fromStopId,
       toStopId,
       dates,

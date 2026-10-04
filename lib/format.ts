@@ -126,6 +126,29 @@ export function formatRon(amount: number): string {
   return `${formatted} RON`;
 }
 
+/** One price, or "de la" the cheapest when the amounts differ. */
+export function formatPriceRange(amounts: readonly number[]): string | null {
+  const prices = amounts.filter((amount) => Number.isFinite(amount));
+  const first = prices[0];
+  if (first === undefined) {
+    return null;
+  }
+  let lowest = first;
+  let highest = first;
+  for (const amount of prices) {
+    if (amount < lowest) {
+      lowest = amount;
+    }
+    if (amount > highest) {
+      highest = amount;
+    }
+  }
+  if (lowest === highest) {
+    return formatRon(lowest);
+  }
+  return `de la ${formatRon(lowest)}`;
+}
+
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
