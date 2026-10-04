@@ -1,0 +1,87 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { DriveLockScreen } from "@/components/drive-lock";
+import { DriverRouteEditor } from "@/components/driver-route-editor";
+import { readDriveAccess, readSignedDriverId } from "@/lib/drive-access";
+import { isDriverId } from "@/lib/drive-pin";
+import { readDriverRouteEditor } from "@/lib/pickup-points";
+import { readParam } from "@/lib/search";
+
+export const metadata: Metadata = {
+  title: "Puncte de îmbarcare",
+  robots: { index: false, follow: false },
+};
+
+export default async function DriverRoutesPage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await props.searchParams;
+  const [access, signedDriverId] = await Promise.all([readDriveAccess(), readSignedDriverId()]);
+  const requested = readParam(params.driver);
+  const driverId = access === "open" && isDriverId(requested) ? requested : signedDriverId;
+
+  if (!driverId) {
+    if (access === "locked") {
+      return (
+        <DriveLockScreen
+          kicker="Șofer"
+          title="Puncte de îmbarcare"
+          lede="Introdu PIN-ul ca să deschizi pagina."
+        />
+      );
+    }
+    return <DriverPrompt />;
+  }
+
+  const editor = await readDriverRouteEditor(driverId);
+  if (!editor) {
+    return (
+      <section>
+        <h1 className="font-display text-4xl leading-none text-pine-deep">Puncte de îmbarcare</h1>
+        <p className="mt-4 text-sm leading-6">Șoferul nu există.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Puncte de îmbarcare</h1>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        Adaugă un punct între două opriri. Prețul, orele și locurile rămân neschimbate.
+      </p>
+      <p className="mt-2 text-sm font-semibold break-words">{editor.driverName}</p>
+      {editor.directions.length === 0 ? (
+        <div className="mt-6">
+          <p className="text-sm leading-6">Nu sunt rute salvate.</p>
+          <Link
+            href="/devino-sofer"
+            className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+          >
+            Devino șofer
+          </Link>
+        </div>
+      ) : (
+        <DriverRouteEditor editor={editor} />
+      )}
+    </section>
+  );
+}
+
+function DriverPrompt() {
+  return (
+    <section>
+      <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
+      <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Intră ca șofer</h1>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        Punctele de îmbarcare sunt pentru șoferul conectat.
+      </p>
+      <Link
+        href="/devino-sofer"
+        className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-xl bg-pine text-base font-semibold text-paper hover:bg-pine-deep"
+      >
+        Devino șofer
+      </Link>
+    </section>
+  );
+}

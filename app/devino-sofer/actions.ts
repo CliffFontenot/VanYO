@@ -17,6 +17,7 @@ import {
   searchStops,
   verifyOnboardingCode,
 } from "@/lib/drivers";
+import { previewPickup } from "@/lib/pickup-points";
 import {
   cleanDriverName,
   cleanPlate,
@@ -117,9 +118,10 @@ export async function saveDriverRoute(input: {
     return back;
   }
   try {
-    const saved = await saveDriverRoutes(driver.id, outbound.direction, back.direction);
+    const saved = await saveDriverRoutes(driver.id, outbound.direction, back.direction, await clientIp());
     if (saved.ok) {
       revalidatePath("/admin");
+      revalidatePath("/sofer/rute");
     }
     return saved;
   } catch {
@@ -128,13 +130,74 @@ export async function saveDriverRoute(input: {
   }
 }
 
-export async function searchCorridorStops(queryText: string): Promise<{ id: string; name: string }[]> {
+export async function searchCorridorStops(
+  queryText: string,
+): Promise<{ id: string; name: string; pending: boolean; latitude: number | null; longitude: number | null }[]> {
+  const driver = await requireDriver();
+  if (!driver.ok) {
+    return [];
+  }
   try {
-    return await searchStops(queryText);
+    return await searchStops(queryText, driver.id);
   } catch {
     console.error("[onboarding] stop search failed");
     return [];
   }
+}
+
+export async function previewPickupPoint(input: {
+  name: string;
+  latitude: number;
+  longitude: number;
+  route: { latitude: number; longitude: number }[];
+}): Promise<
+  | {
+      ok: true;
+      stop:
+        | { kind: "existing"; id: string; name: string; pending: boolean }
+        | { kind: "new"; name: string; latitude: number; longitude: number };
+    }
+  | OnboardingFail
+> {
+  const driver = await requireDriver();
+  if (!driver.ok) {
+    return driver;
+  }
+  const route = readRoutePoints(input.route);
+  try {
+    return await previewPickup({
+      driverId: driver.id,
+      ip: await clientIp(),
+      name: input.name,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      route,
+    });
+  } catch {
+    console.error("[onboarding] pickup preview failed");
+    return { ok: false, error: "Nu am putut verifica punctul. Încearcă din nou." };
+  }
+}
+
+function readRoutePoints(value: unknown): { latitude: number; longitude: number }[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const line: { latitude: number; longitude: number }[] = [];
+  for (const item of value.slice(0, 16)) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const point = item as { latitude?: unknown; longitude?: unknown };
+    if (typeof point.latitude !== "number" || typeof point.longitude !== "number") {
+      continue;
+    }
+    if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) {
+      continue;
+    }
+    line.push({ latitude: point.latitude, longitude: point.longitude });
+  }
+  return line;
 }
 
 export async function previewCorridorStop(input: {

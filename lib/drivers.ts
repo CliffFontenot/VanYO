@@ -25,6 +25,7 @@ import {
 import { logOnboardingCode, onboardingCodeMatches, randomOnboardingCode, sealOnboardingCode } from "@/lib/onboarding-code";
 import { normalizeRomanianPhone } from "@/lib/phone-ro";
 import { roundCoordinate } from "@/lib/phone-position";
+import { commitPickup, pickupIpHash } from "@/lib/pickup-points";
 import { OUTSIDE_ROMANIA_ERROR, pinPlace } from "@/lib/stop-place";
 import { cleanStopName, findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
 
@@ -216,20 +217,53 @@ export async function saveDriverProfile(
   return { ok: true };
 }
 
-export async function searchStops(rawQuery: string): Promise<{ id: string; name: string }[]> {
+export async function searchStops(
+  rawQuery: string,
+  driverId: string,
+): Promise<{ id: string; name: string; pending: boolean; latitude: number | null; longitude: number | null }[]> {
   const key = normalizeStopName(rawQuery);
-  if (key.length < 1) {
+  if (key.length < 1 || !isDriverId(driverId)) {
     return [];
   }
   const rows = await query(
-    (sql) => sql<{ id: string; name: string; name_key: string | null }[]>`
-      SELECT id, name, name_key FROM stops ORDER BY name
+    (sql) => sql<
+      {
+        id: string;
+        name: string;
+        name_key: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        review_status: string | null;
+        created_by_driver_id: string | null;
+      }[]
+    >`
+      SELECT id, name, name_key, latitude, longitude, review_status, created_by_driver_id
+      FROM stops
+      ORDER BY name
     `,
   );
   return rows
+    .filter((row) => stopVisibleToDriver(row.review_status, row.created_by_driver_id, driverId))
     .filter((row) => (row.name_key ?? normalizeStopName(row.name)).includes(key))
     .slice(0, 8)
-    .map((row) => ({ id: row.id, name: row.name }));
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      pending: row.review_status === "pending" && row.created_by_driver_id === driverId,
+      latitude: row.latitude,
+      longitude: row.longitude,
+    }));
+}
+
+function stopVisibleToDriver(
+  reviewStatus: string | null,
+  createdByDriverId: string | null,
+  driverId: string,
+): boolean {
+  if (reviewStatus === null || reviewStatus === "approved") {
+    return true;
+  }
+  return reviewStatus === "pending" && createdByDriverId === driverId;
 }
 
 export async function previewNewStop(input: {
@@ -265,6 +299,7 @@ export async function saveDriverRoutes(
   driverId: string,
   outbound: DirectionDraft,
   returnDirection: DirectionDraft | null,
+  ip: string,
 ): Promise<{ ok: true; driveHref: string | null } | { ok: false; error: string }> {
   if (!isDriverId(driverId)) {
     return { ok: false, error: "Verifică numărul de telefon ca să continui." };
@@ -272,6 +307,13 @@ export async function saveDriverRoutes(
   // A failed check must roll back the whole save, or the outbound route would commit
   // without its return and a retry would then see an existing route and stop.
   let failure: string | null = null;
+  let ipHash: string;
+  try {
+    ipHash = await pickupIpHash(ip);
+  } catch {
+    console.error("[onboarding] pickup salt failed");
+    return { ok: false, error: "Nu am putut salva ruta. Încearcă din nou." };
+  }
   try {
     return await transaction(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`drum-bun-driver-routes:${driverId}`}))`;
@@ -303,6 +345,7 @@ export async function saveDriverRoutes(
         directionDraft: outbound,
         today,
         pins,
+        ipHash,
       });
       if (!outboundSaved.ok) {
         failure = outboundSaved.error;
@@ -318,6 +361,7 @@ export async function saveDriverRoutes(
           directionDraft: returnDirection,
           today,
           pins,
+          ipHash,
         });
         if (!returnSaved.ok) {
           failure = returnSaved.error;
@@ -627,11 +671,12 @@ async function insertDirection(
     directionDraft: DirectionDraft;
     today: string;
     pins: NamedPin[];
+    ipHash: string;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const prepared: PreparedDeparture[] = [];
   for (const draft of input.directionDraft.departures) {
-    const ready = await prepareDeparture(tx, draft, input.pins, input.today);
+    const ready = await prepareDeparture(tx, draft, input.pins, input.today, input.driverId, input.ipHash);
     if (!ready.ok) {
       return ready;
     }
@@ -707,8 +752,10 @@ async function prepareDeparture(
   draft: RouteDraft,
   pins: NamedPin[],
   today: string,
+  driverId: string,
+  ipHash: string,
 ): Promise<{ ok: true; departure: PreparedDeparture } | { ok: false; error: string }> {
-  const resolved = await resolveStops(tx, draft.stops, pins);
+  const resolved = await resolveStops(tx, draft.stops, pins, driverId, ipHash);
   if (!resolved.ok) {
     return resolved;
   }
@@ -777,10 +824,13 @@ async function resolveStops(
   tx: Tx,
   drafts: readonly StopDraft[],
   pins: NamedPin[],
+  driverId: string,
+  ipHash: string,
 ): Promise<{ ok: true; stops: ResolvedStop[] } | { ok: false; error: string }> {
   // Shared with the next route on the same save, so a stop added by the outbound route
   // is reused by the return route instead of being inserted twice.
   const known = pins;
+  const route = await draftRouteLine(tx, drafts);
   const resolved: ResolvedStop[] = [];
   for (const draft of drafts) {
     if (draft.kind === "existing") {
@@ -794,6 +844,28 @@ async function resolveStops(
         cityId: row.city_id,
         latitude: row.latitude,
         longitude: row.longitude,
+      });
+      continue;
+    }
+    if (draft.pickup) {
+      const placed = await commitPickup(tx, {
+        driverId,
+        ipHash,
+        name: draft.name,
+        latitude: draft.latitude,
+        longitude: draft.longitude,
+        route,
+        known,
+      });
+      if (!placed.ok) {
+        return placed;
+      }
+      resolved.push({
+        id: placed.stop.id,
+        name: placed.stop.name,
+        cityId: placed.stop.cityId,
+        latitude: placed.stop.latitude,
+        longitude: placed.stop.longitude,
       });
       continue;
     }
@@ -837,6 +909,23 @@ async function resolveStops(
     return { ok: false, error: "Adaugă cel puțin două opriri, în ordine." };
   }
   return { ok: true, stops: resolved };
+}
+
+async function draftRouteLine(tx: Tx, drafts: readonly StopDraft[]): Promise<{ latitude: number; longitude: number }[]> {
+  const line: { latitude: number; longitude: number }[] = [];
+  for (const draft of drafts) {
+    if (draft.kind === "existing") {
+      const row = await stopById(tx, draft.id);
+      if (row && row.latitude !== null && row.longitude !== null) {
+        line.push({ latitude: row.latitude, longitude: row.longitude });
+      }
+      continue;
+    }
+    if (!draft.pickup) {
+      line.push({ latitude: roundCoordinate(draft.latitude), longitude: roundCoordinate(draft.longitude) });
+    }
+  }
+  return line;
 }
 
 async function stopById(tx: Tx, id: string): Promise<StopRow | null> {

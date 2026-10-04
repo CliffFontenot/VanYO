@@ -4,6 +4,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { getDeparture, saveOperatorTrip, saveOperatorTripLocation } from "@/lib/departures";
 import { decideDriverRoute } from "@/lib/drivers";
 import { driveDeniedMessage } from "@/lib/drive-access";
+import { approvePickup, mergePickup, rejectPickup } from "@/lib/pickup-points";
 import { isIsoDate, minutesBetween } from "@/lib/format";
 import { saveSampleTripLocation } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
@@ -237,6 +238,82 @@ export async function deleteWaitlistEntry(
     return { error: "Înscrierea nu există." };
   }
   revalidatePath("/admin");
+  refresh();
+  return { error: null };
+}
+
+export async function approvePickupPoint(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+  const stopId = readText(formData, "stopId").trim();
+  const corrected = readText(formData, "name");
+  try {
+    const result = await approvePickup(stopId, corrected.trim().length === 0 ? null : corrected);
+    return finishPickupDecision(result);
+  } catch {
+    console.error("[pickup] approve failed");
+    return { error: "Nu am putut aproba punctul. Încearcă din nou." };
+  }
+}
+
+export async function rejectPickupPoint(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+  try {
+    const result = await rejectPickup(readText(formData, "stopId").trim());
+    return finishPickupDecision(result);
+  } catch {
+    console.error("[pickup] reject failed");
+    return { error: "Nu am putut respinge punctul. Încearcă din nou." };
+  }
+}
+
+export async function mergePickupPoint(
+  _previous: RouteDecisionState,
+  formData: FormData,
+): Promise<RouteDecisionState> {
+  const denied = await driveDeniedMessage();
+  if (denied) {
+    return { error: denied };
+  }
+  const targetId = readText(formData, "targetId").trim();
+  if (!targetId) {
+    return { error: "Alege un punct la cel mult 500 m." };
+  }
+  try {
+    const result = await mergePickup(readText(formData, "stopId").trim(), targetId);
+    return finishPickupDecision(result);
+  } catch {
+    console.error("[pickup] merge failed");
+    return { error: "Nu am putut uni punctele. Încearcă din nou." };
+  }
+}
+
+function finishPickupDecision(
+  result: { ok: true; tripIds: string[] } | { ok: false; error: string },
+): RouteDecisionState {
+  if (!result.ok) {
+    return { error: result.error };
+  }
+  revalidatePath("/admin");
+  revalidatePath("/sofer/rute");
+  revalidatePath("/");
+  revalidatePath("/trips");
+  for (const tripId of result.tripIds) {
+    revalidatePath(`/trips/${tripId}`);
+    revalidatePath(`/drive/${tripId}`);
+    revalidatePath(`/drive/${tripId}/foaie`);
+  }
   refresh();
   return { error: null };
 }

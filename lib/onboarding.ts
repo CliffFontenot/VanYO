@@ -1,6 +1,6 @@
 import { addDays, isoWeekday } from "@/lib/format";
 import { isLatitude, isLongitude } from "@/lib/phone-position";
-import { cleanStopName } from "@/lib/stop-name";
+import { cleanPickupName, cleanStopName } from "@/lib/stop-name";
 
 export const WEEKDAYS = [
   { id: 1, short: "Lu", label: "Luni" },
@@ -31,7 +31,14 @@ export const CODE_USED_ERROR = "Codul a fost deja folosit. Cere unul nou.";
 export const OUTSIDE_CORRIDOR_ERROR = "Alege un loc din România.";
 
 export type ExistingStopDraft = { kind: "existing"; id: string };
-export type NewStopDraft = { kind: "new"; name: string; latitude: number; longitude: number };
+export type NewStopDraft = {
+  kind: "new";
+  name: string;
+  latitude: number;
+  longitude: number;
+  /** Set when the driver dropped a pin with "Adaugă punct de îmbarcare". */
+  pickup?: boolean;
+};
 export type StopDraft = ExistingStopDraft | NewStopDraft;
 
 export type RouteDraft = {
@@ -187,6 +194,13 @@ function parseStopDraft(value: unknown): StopDraft | null {
   }
   if (value.kind !== "new") {
     return null;
+  }
+  if (value.pickup === true) {
+    const name = typeof value.name === "string" ? cleanPickupName(value.name) : null;
+    if (!name || !isLatitude(value.latitude) || !isLongitude(value.longitude)) {
+      return null;
+    }
+    return { kind: "new", name, latitude: value.latitude, longitude: value.longitude, pickup: true };
   }
   const name = typeof value.name === "string" ? cleanStopName(value.name) : null;
   if (!name || !isLatitude(value.latitude) || !isLongitude(value.longitude)) {

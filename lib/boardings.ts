@@ -137,6 +137,52 @@ export function waitingForTrip(
   });
 }
 
+/**
+ * Itinerary stops, plus boardings whose stop was taken off the route.
+ * The boarding keeps its stop id, and the drive page still lists those riders.
+ */
+export async function keptWaitingForTrip(
+  trip: {
+    id: string;
+    date: string;
+    fromStopId: StopId;
+    toStopId: StopId;
+    itinerary?: { id: string; name: string }[] | null;
+  },
+  boardings: readonly Boarding[],
+): Promise<WaitingStop[]> {
+  const listed = waitingForTrip(trip, boardings);
+  const known = new Set(shownStops(trip).map((stop) => stop.id));
+  const extraIds = [
+    ...new Set(
+      boardings
+        .filter((boarding) => boarding.tripId === trip.id && boarding.date === trip.date && !known.has(boarding.stopId))
+        .map((boarding) => boarding.stopId),
+    ),
+  ];
+  if (extraIds.length === 0) {
+    return listed;
+  }
+  const names = await query(
+    (sql) => sql<{ id: string; name: string }[]>`
+      SELECT id, name FROM stops WHERE id IN ${sql(extraIds)}
+    `,
+  );
+  const nameById = new Map(names.map((row) => [row.id, row.name]));
+  const mine = boardings.filter((boarding) => boarding.tripId === trip.id && boarding.date === trip.date);
+  const extras: WaitingStop[] = extraIds.map((stopId) => {
+    const people = mine.filter((boarding) => boarding.stopId === stopId);
+    return {
+      stopId,
+      stopName: nameById.get(stopId) ?? "Oprire",
+      count: people.length,
+      names: people.map((person) => person.name),
+      riders: people.map((person) => ({ id: person.id, name: person.name })),
+    };
+  });
+  return [...listed, ...extras];
+}
+
 export function boardingForName(
   boardings: readonly Boarding[],
   tripId: string,

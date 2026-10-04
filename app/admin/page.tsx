@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { AdminGate } from "@/components/admin-gate";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PendingDrivers } from "@/components/pending-drivers";
+import { PickupAdmin } from "@/components/pickup-admin";
 import { WaitlistAdmin } from "@/components/waitlist-admin";
 import { listCatalogTrips } from "@/lib/departures";
 import { listPendingDrivers } from "@/lib/drivers";
 import { readDriveAccess } from "@/lib/drive-access";
+import { listPendingPickups, pickupCountLabel } from "@/lib/pickup-points";
 import { todayInBucharest } from "@/lib/format";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readRiderReports } from "@/lib/reports";
@@ -30,13 +32,14 @@ export default async function AdminPage() {
   }
 
   const today = todayInBucharest();
-  const [trips, reports, statuses, runs, pendingDrivers, waitlist] = await Promise.all([
+  const [trips, reports, statuses, runs, pendingDrivers, waitlist, pickups] = await Promise.all([
     listCatalogTrips(today),
     readRiderReports(),
     readOperatorStatuses(),
     readRunStates(),
     listPendingDrivers(),
     listWaitlistGroups(),
+    listPendingPickups(),
   ]);
   const rows = trips.map((trip) => ({
     trip,
@@ -48,12 +51,14 @@ export default async function AdminPage() {
     <section>
       <p className="text-sm font-semibold tracking-wide text-gold uppercase">Admin</p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Administrare</h1>
+      <p className="mt-3 text-sm font-semibold text-pine">{pickupCountLabel(pickups.length)}</p>
       <p className="mt-3 text-sm leading-6 text-muted">
         Fără conturi. Plățile sunt TEST și nu încasează bani.
       </p>
       {access === "unprotected" ? <UnprotectedNotice /> : null}
       <PendingDrivers drivers={pendingDrivers} />
       <AdminGate today={today} rows={rows} />
+      <PickupAdmin points={pickups} />
       <WaitlistAdmin groups={waitlist} />
     </section>
   );

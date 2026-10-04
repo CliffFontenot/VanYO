@@ -1,3 +1,4 @@
+import { ReviewMark } from "@/components/review-mark";
 import { SampleBadge } from "@/components/sample-badge";
 import { TestModeBadge } from "@/components/test-badge";
 import { formatPeople, formatRon } from "@/lib/format";
@@ -15,6 +16,7 @@ export type DaySheetRider = {
 export type DaySheetStop = {
   stopId: string;
   stopName: string;
+  pending?: boolean;
   riders: DaySheetRider[];
 };
 
@@ -35,7 +37,7 @@ export type DaySheetView = {
   departsAt: string;
   arrivesAt: string;
   operator: string;
-  stops: { id: string; name: string }[];
+  stops: { id: string; name: string; pending?: boolean }[];
   statusLabel: string;
   minutesLabel: string | null;
   riderNote: string | null;
@@ -83,6 +85,7 @@ export function DaySheet({ view }: { view: DaySheetView }) {
                 {view.stops.map((stop) => (
                   <li key={stop.id} className="break-words">
                     {stop.name}
+                    {stop.pending ? <ReviewMark /> : null}
                   </li>
                 ))}
               </ol>
@@ -116,7 +119,10 @@ export function DaySheet({ view }: { view: DaySheetView }) {
           <ul className="mt-3 flex flex-col gap-4">
             {view.waiting.map((stop) => (
               <li key={stop.stopId}>
-                <h3 className="font-semibold break-words">{stop.stopName}</h3>
+                <h3 className="font-semibold break-words">
+                  {stop.stopName}
+                  {stop.pending ? <ReviewMark /> : null}
+                </h3>
                 <ul className="mt-1 flex flex-col gap-1">
                   {stop.riders.map((rider) => (
                     <li key={rider.id} className="text-sm break-words">

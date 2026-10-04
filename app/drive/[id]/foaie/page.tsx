@@ -4,14 +4,15 @@ import { notFound } from "next/navigation";
 import { DaySheet } from "@/components/day-sheet";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PrintButton } from "@/components/print-button";
-import { readBoardings, waitingForTrip } from "@/lib/boardings";
+import { keptWaitingForTrip, readBoardings } from "@/lib/boardings";
 import { getDriveDeparture } from "@/lib/departures";
-import { readTripDriveAccess } from "@/lib/drive-access";
+import { readSignedDriverId, readTripDriveAccess } from "@/lib/drive-access";
 import { formatBucharestDate, formatDateTimeRo } from "@/lib/format";
 import { acceptedOcasiiForTrip } from "@/lib/ocazie";
 import { readOcasii } from "@/lib/ocasii";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
+import { driverPendingStopIds } from "@/lib/pickup-points";
 import { positionForTrip, readPositions } from "@/lib/positions";
 import { readRiderReports } from "@/lib/reports";
 import { shownStops } from "@/lib/route-stops";
@@ -55,7 +56,7 @@ export default async function DriveSheetPage(props: SheetPageProps) {
     notFound();
   }
 
-  const [boardings, reports, statuses, runs, payments, ocasii, positions] = await Promise.all([
+  const [boardings, reports, statuses, runs, payments, ocasii, positions, signedDriverId] = await Promise.all([
     readBoardings(),
     readRiderReports(),
     readOperatorStatuses(),
@@ -63,15 +64,26 @@ export default async function DriveSheetPage(props: SheetPageProps) {
     readPayments(),
     readOcasii(),
     readPositions(),
+    readSignedDriverId(),
   ]);
   const status = statusForTrip(trip.id, trip.date, reports, statuses);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const position = positionForTrip(trip.id, positions);
   const stops = shownStops(trip);
-  const waiting = waitingForTrip(trip, boardings)
+  const [waitingRows, pendingIds] = await Promise.all([
+    keptWaitingForTrip(trip, boardings),
+    driverPendingStopIds(signedDriverId, [
+      ...stops.map((stop) => stop.id),
+      ...boardings
+        .filter((boarding) => boarding.tripId === trip.id && boarding.date === trip.date)
+        .map((boarding) => boarding.stopId),
+    ]),
+  ]);
+  const waiting = waitingRows
     .map((stop) => ({
       stopId: stop.stopId,
       stopName: stop.stopName,
+      pending: pendingIds.has(stop.stopId),
       riders: stop.riders.map((rider) => {
         const found = paidRecordFor(payments, "boarding", rider.id);
         const payment =
@@ -138,7 +150,11 @@ export default async function DriveSheetPage(props: SheetPageProps) {
           departsAt: trip.departsAt,
           arrivesAt: trip.arrivesAt,
           operator: trip.operator,
-          stops: stops.map((stop) => ({ id: stop.id, name: stop.name })),
+          stops: stops.map((stop) => ({
+            id: stop.id,
+            name: stop.name,
+            pending: pendingIds.has(stop.id),
+          })),
           statusLabel: status.label,
           minutesLabel: status.minutesLabel,
           riderNote: status.riderReported ? RIDER_REPORT_NOTE : null,

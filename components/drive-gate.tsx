@@ -15,6 +15,7 @@ import { PhoneTrackingNote, usePhoneTracking } from "@/components/phone-tracker"
 import { RunToggle } from "@/components/run-toggle";
 import { RunLabel } from "@/components/run-label";
 import { ScreenWake } from "@/components/screen-wake";
+import { ReviewMark } from "@/components/review-mark";
 import { StatusPill } from "@/components/status-pill";
 import { TestPaymentLine } from "@/components/test-payment-line";
 import { formatClockRo, formatPeople } from "@/lib/format";
@@ -36,6 +37,7 @@ export type DriveView = {
   waiting: {
     stopId: string;
     stopName: string;
+    pending?: boolean;
     count: number;
     riders: {
       id: string;
@@ -81,7 +83,10 @@ function DriveWaiting({
       <ul className="mt-4 flex flex-col gap-4">
         {stops.map((stop) => (
           <li key={stop.stopId} className="min-w-0">
-            <p className="font-semibold break-words">{stop.stopName}</p>
+            <p className="font-semibold break-words">
+              {stop.stopName}
+              {stop.pending ? <ReviewMark /> : null}
+            </p>
             <p className="mt-1 text-sm tabular-nums text-muted">{formatPeople(stop.count)}</p>
             {stop.riders.length > 0 ? (
               <ul className="mt-2 flex flex-col gap-3">

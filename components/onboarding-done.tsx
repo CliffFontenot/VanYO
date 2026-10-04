@@ -32,6 +32,12 @@ export function OnboardingDone({
       >
         Printează autocolante
       </Link>
+      <Link
+        href="/sofer/rute"
+        className="mt-3 inline-flex h-12 w-full items-center justify-center rounded-xl border border-line bg-paper text-base font-semibold text-pine"
+      >
+        Puncte de îmbarcare
+      </Link>
     </div>
   );
 }

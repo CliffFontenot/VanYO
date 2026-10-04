@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { previewCorridorStop, searchCorridorStops } from "@/app/devino-sofer/actions";
+import { previewCorridorStop, previewPickupPoint, searchCorridorStops } from "@/app/devino-sofer/actions";
 import { loadDepartureRoads, loadDepartureStations } from "@/lib/osm-client";
 import { PlaceField } from "@/components/place-field";
+import { ReviewMark } from "@/components/review-mark";
 import { StopPinMap } from "@/components/stop-pin-map";
 import { isCityId, type CityId } from "@/lib/corridor";
 import { MAX_DEPARTURES, MAX_STOPS, WEEKDAYS, type DirectionDraft, type RouteDraft } from "@/lib/onboarding";
@@ -37,6 +38,16 @@ export type EditorStop = {
   latitude: number | null;
   longitude: number | null;
   role: "start" | "end" | "place" | "manual";
+  /** Pending pickup of this driver. Other drivers never receive the flag. */
+  pending?: boolean;
+};
+
+type StopHit = {
+  id: string;
+  name: string;
+  pending: boolean;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export type EditorDeparture = {
@@ -176,6 +187,7 @@ function readStop(value: unknown): EditorStop | null {
     latitude: typeof stop.latitude === "number" ? stop.latitude : null,
     longitude: typeof stop.longitude === "number" ? stop.longitude : null,
     role,
+    pending: stop.pending === true,
   };
 }
 
@@ -212,6 +224,8 @@ function toPayload(route: EditorDeparture): { ok: true; value: RouteDraft } | { 
       name: stop.name,
       latitude: stop.latitude,
       longitude: stop.longitude,
+      // Only the pin button creates a manual stop without an id. Villages and stations stay catalog stops.
+      ...(stop.role === "manual" ? { pickup: true } : {}),
     });
   }
   return {
@@ -360,10 +374,12 @@ function DepartureCard({
   const [loadedRoadKey, setLoadedRoadKey] = useState("");
   const [chosenRoadId, setChosenRoadId] = useState<string | null>(departure.roadId);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<{ id: string; name: string }[]>([]);
+  const [hits, setHits] = useState<StopHit[]>([]);
   const [newName, setNewName] = useState("");
   const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(null);
   const [placed, setPlaced] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [savingStop, setSavingStop] = useState(false);
   const [locating, setLocating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localNote, setLocalNote] = useState<string | null>(null);
@@ -683,53 +699,76 @@ function DepartureCard({
     setHits([]);
     setNewName("");
     setPlaced(false);
+    setAdding(false);
   }
 
-  function addExisting(hit: { id: string; name: string }) {
-    addStop({ key: newKey(), id: hit.id, name: hit.name, latitude: null, longitude: null, role: "manual" }, null);
+  function addExisting(hit: StopHit) {
+    addStop(
+      {
+        key: newKey(),
+        id: hit.id,
+        name: hit.name,
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        role: "manual",
+        pending: hit.pending,
+      },
+      null,
+    );
   }
 
   async function addNewStop() {
+    if (savingStop) {
+      return;
+    }
     if (!placed || !pin) {
       setLocalError("Alege locul cu harta sau cu locația ta.");
       setLocalNote(null);
       return;
     }
-    const result = await previewCorridorStop({
-      name: newName,
-      latitude: pin.latitude,
-      longitude: pin.longitude,
-    });
-    if (!result.ok) {
-      setLocalError(result.error);
-      setLocalNote(null);
-      return;
-    }
-    if (result.stop.kind === "existing") {
+    setSavingStop(true);
+    try {
+      const result = await previewPickupPoint({
+        name: newName,
+        latitude: pin.latitude,
+        longitude: pin.longitude,
+        route: previewRoute(departure.stops),
+      });
+      if (!result.ok) {
+        setLocalError(result.error);
+        setLocalNote(null);
+        return;
+      }
+      if (result.stop.kind === "existing") {
+        addStop(
+          {
+            key: newKey(),
+            id: result.stop.id,
+            name: result.stop.name,
+            latitude: pin.latitude,
+            longitude: pin.longitude,
+            role: "manual",
+            pending: result.stop.pending,
+          },
+          `Folosim oprirea existentă: ${result.stop.name}.`,
+        );
+        return;
+      }
       addStop(
         {
           key: newKey(),
-          id: result.stop.id,
+          id: null,
           name: result.stop.name,
-          latitude: pin.latitude,
-          longitude: pin.longitude,
+          latitude: result.stop.latitude,
+          longitude: result.stop.longitude,
           role: "manual",
+          pending: true,
         },
-        `Folosim oprirea existentă: ${result.stop.name}.`,
+        null,
       );
-      return;
+    } finally {
+      setSavingStop(false);
     }
-    addStop(
-      {
-        key: newKey(),
-        id: null,
-        name: result.stop.name,
-        latitude: result.stop.latitude,
-        longitude: result.stop.longitude,
-        role: "manual",
-      },
-      null,
-    );
   }
 
   function useMyLocation() {
@@ -908,6 +947,7 @@ function DepartureCard({
                 className="min-h-12 w-full px-3 py-3 text-left text-sm hover:bg-card disabled:opacity-60"
               >
                 {hit.name}
+                {hit.pending ? <ReviewMark /> : null}
               </button>
             </li>
           ))}
@@ -917,8 +957,9 @@ function DepartureCard({
       <ol className="mt-4 space-y-2">
         {departure.stops.map((stop, stopIndex) => (
           <li key={stop.key} className="rounded-xl border border-line bg-card px-3 py-3">
-            <p className="text-sm font-semibold">
+            <p className="text-sm font-semibold break-words">
               {stopIndex + 1}. {stop.name}
+              {stop.pending ? <ReviewMark /> : null}
             </p>
             <div className="mt-2 flex gap-2">
               <button
@@ -952,38 +993,63 @@ function DepartureCard({
         ))}
       </ol>
 
-      <div className="mt-4">
-        <label htmlFor={`${idPrefix}-new-name`} className="text-sm font-semibold">
-          Oprire nouă
-        </label>
-        <input
-          id={`${idPrefix}-new-name`}
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-          disabled={pending}
-          className={fieldClassName}
-        />
-        <p className="mt-2 text-sm leading-6 text-muted">
-          Alege locul cu harta sau cu locația ta. Nu scrie coordonate.
-        </p>
-        <StopPinMap
-          latitude={placed && pin ? pin.latitude : null}
-          longitude={placed && pin ? pin.longitude : null}
-          bounds={pinMapBounds(departure.startCity, departure.endCity, placed ? pin : null)}
-          onPick={(latitude, longitude) => {
-            setPin({ latitude, longitude });
-            setPlaced(true);
-            setLocalError(null);
-          }}
-        />
-        <p className="mt-2 text-sm text-muted">{placed ? "Pin pus pe hartă." : "Pinul nu e pus. Apasă pe hartă."}</p>
-        <button type="button" onClick={useMyLocation} disabled={pending || locating} className={quietClassName}>
-          {locating ? "Se citește locația…" : "Folosește locația mea"}
+      {adding ? (
+        <div className="mt-4">
+          <label htmlFor={`${idPrefix}-new-name`} className="text-sm font-semibold">
+            Numele punctului
+          </label>
+          <input
+            id={`${idPrefix}-new-name`}
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            maxLength={60}
+            autoComplete="off"
+            disabled={pending || savingStop}
+            placeholder="Lukoil DN1B"
+            className={fieldClassName}
+          />
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Pune pinul pe hartă și scrie numele, de exemplu „Lukoil DN1B” sau „Stația Peco Ciorani”.
+          </p>
+          <StopPinMap
+            latitude={placed && pin ? pin.latitude : null}
+            longitude={placed && pin ? pin.longitude : null}
+            bounds={pinMapBounds(departure.startCity, departure.endCity, placed ? pin : null)}
+            onPick={(latitude, longitude) => {
+              setPin({ latitude, longitude });
+              setPlaced(true);
+              setLocalError(null);
+            }}
+          />
+          <p className="mt-2 text-sm text-muted">{placed ? "Pin pus pe hartă." : "Pinul nu e pus. Apasă pe hartă."}</p>
+          <button type="button" onClick={useMyLocation} disabled={pending || locating || savingStop} className={quietClassName}>
+            {locating ? "Se citește locația…" : "Locația mea"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void addNewStop()}
+            disabled={pending || savingStop || !placed}
+            className={primaryClassName}
+          >
+            Adaugă punctul
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(false);
+              setLocalError(null);
+            }}
+            disabled={pending || savingStop}
+            className={quietClassName}
+          >
+            Renunță
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} disabled={pending} className={primaryClassName}>
+          Adaugă punct de îmbarcare
         </button>
-        <button type="button" onClick={() => void addNewStop()} disabled={pending || !placed} className={primaryClassName}>
-          Adaugă oprirea
-        </button>
-      </div>
+      )}
 
       {localError ? (
         <p role="alert" className="mt-3 text-sm font-medium text-danger">
@@ -1092,6 +1158,19 @@ function cityFromText(text: string): CityId | null {
   return place && isCityId(place.id) ? place.id : null;
 }
 
+/** Coords already on the route. An unsaved pickup is left out so the pin is not measured against itself. */
+function previewRoute(stops: readonly EditorStop[]): { latitude: number; longitude: number }[] {
+  return stops.flatMap((stop) => {
+    if (stop.latitude === null || stop.longitude === null) {
+      return [];
+    }
+    if (stop.role === "manual" && !stop.id) {
+      return [];
+    }
+    return [{ latitude: stop.latitude, longitude: stop.longitude }];
+  });
+}
+
 function pinMapBounds(
   startCity: CityId | null,
   endCity: CityId | null,
@@ -1154,6 +1233,7 @@ function StationPicker({
               className={choiceClass(selected)}
             >
               {station.name}
+              {station.pending ? <ReviewMark /> : null}
             </button>
           );
         })}

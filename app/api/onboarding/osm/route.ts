@@ -60,7 +60,7 @@ export async function POST(request: Request): Promise<Response> {
   const input = body as Record<string, unknown>;
   if (input.kind === "stations" && typeof input.cityId === "string") {
     try {
-      const loaded = await loadCityStations(input.cityId);
+      const loaded = await loadCityStations(input.cityId, driverId);
       return Response.json({ ok: true, stations: loaded.stations, notice: loaded.notice });
     } catch {
       console.error("[onboarding] stations failed");

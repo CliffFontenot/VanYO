@@ -38,6 +38,8 @@ export type StationChoice = {
   latitude: number | null;
   longitude: number | null;
   stopId: string | null;
+  /** Pending pickup of the driver who is looking. Other drivers never receive these rows. */
+  pending?: boolean;
 };
 
 export type RoadPlace = {
@@ -74,14 +76,17 @@ function osmState(): OsmState {
   return scope.__drumBunOsm;
 }
 
-export async function loadCityStations(cityId: string): Promise<{
+export async function loadCityStations(
+  cityId: string,
+  driverId: string | null,
+): Promise<{
   stations: StationChoice[];
   notice: string | null;
 }> {
   if (!isCityId(cityId)) {
     return { stations: [], notice: STATIONS_NOTICE };
   }
-  const stored = await readDbStations(cityId);
+  const stored = await readDbStations(cityId, driverId);
   let remote: OsmPoint[] = [];
   let notice: string | null = null;
   try {
@@ -402,15 +407,31 @@ function distanceMetersSafe(from: LatLng, to: LatLng): number {
   return locateOnPath(from, [to]).distance;
 }
 
-async function readDbStations(cityId: CityId): Promise<StationChoice[]> {
+async function readDbStations(cityId: CityId, driverId: string | null): Promise<StationChoice[]> {
   const rows = await query(
-    (sql) => sql<{ id: string; name: string; latitude: number | null; longitude: number | null }[]>`
-      SELECT s.id, s.name, s.latitude, s.longitude
+    (sql) => sql<
+      {
+        id: string;
+        name: string;
+        latitude: number | null;
+        longitude: number | null;
+        review_status: string | null;
+        created_by_driver_id: string | null;
+      }[]
+    >`
+      SELECT s.id, s.name, s.latitude, s.longitude, s.review_status, s.created_by_driver_id
       FROM stops s
       WHERE s.city_id = ${cityId}
         AND (
+          s.review_status IS NULL
+          OR s.review_status = 'approved'
+          OR (s.review_status = 'pending' AND s.created_by_driver_id = ${driverId})
+        )
+        AND (
           s.id = ${anchorStopId(cityId)}
           OR s.id IN ${sql(STOPS.map((stop) => stop.id))}
+          OR s.review_status = 'approved'
+          OR (s.review_status = 'pending' AND s.created_by_driver_id = ${driverId})
           OR EXISTS (
             SELECT 1 FROM driver_departure_stops ds
             WHERE ds.stop_id = s.id
@@ -431,6 +452,7 @@ async function readDbStations(cityId: CityId): Promise<StationChoice[]> {
     latitude: row.latitude,
     longitude: row.longitude,
     stopId: row.id,
+    pending: row.review_status === "pending" && row.created_by_driver_id === driverId,
   }));
 }
 

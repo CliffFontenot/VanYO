@@ -124,8 +124,37 @@ export const listPickerChoices = cache(async (): Promise<PickerChoice[]> => {
       (sql) => sql<{ id: string; name: string; city_id: string }[]>`
         SELECT DISTINCT s.id, s.name, s.city_id
         FROM stops s
-        JOIN driver_route_stops rs ON rs.stop_id = s.id
-        JOIN driver_routes r ON r.id = rs.route_id AND r.status = 'approved'
+        WHERE (
+          (s.review_status IS NULL OR s.review_status = 'approved')
+          AND (
+            EXISTS (
+              SELECT 1
+              FROM driver_route_stops rs
+              JOIN driver_routes r ON r.id = rs.route_id AND r.status = 'approved'
+              WHERE rs.stop_id = s.id
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM driver_departure_stops ds
+              JOIN driver_departures dep ON dep.id = ds.departure_id
+              JOIN driver_routes r ON r.id = dep.route_id AND r.status = 'approved'
+              WHERE ds.stop_id = s.id
+            )
+          )
+        )
+        OR (
+          s.review_status = 'pending'
+          AND s.created_by_driver_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1
+            FROM driver_departure_stops ds
+            JOIN driver_departures dep ON dep.id = ds.departure_id
+            JOIN driver_routes r ON r.id = dep.route_id
+              AND r.status = 'approved'
+              AND r.driver_id = s.created_by_driver_id
+            WHERE ds.stop_id = s.id
+          )
+        )
         ORDER BY s.name
       `,
     );

@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { DriveGate } from "@/components/drive-gate";
 import { DriveLinks } from "@/components/drive-links";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
+import { ReviewMark } from "@/components/review-mark";
 import { TestModeBadge } from "@/components/test-badge";
-import { readBoardings, waitingForTrip } from "@/lib/boardings";
+import { keptWaitingForTrip, readBoardings } from "@/lib/boardings";
 import { getDriveDeparture } from "@/lib/departures";
 import { readSignedDriverId, readTripDriveAccess } from "@/lib/drive-access";
 import { formatDateRo, formatRon } from "@/lib/format";
@@ -18,6 +19,7 @@ import {
 import { readOcasii } from "@/lib/ocasii";
 import { readOperatorStatuses } from "@/lib/operator-status";
 import { readPayments } from "@/lib/payments";
+import { driverPendingStopIds } from "@/lib/pickup-points";
 import { phoneOrigin } from "@/lib/phone-origin";
 import { readRiderReports } from "@/lib/reports";
 import { nextListedStop, shownStops } from "@/lib/route-stops";
@@ -70,6 +72,16 @@ export default async function DrivePage(props: DrivePageProps) {
     phoneOrigin(),
     readSignedDriverId(),
   ]);
+  const listedStops = shownStops(trip);
+  const [waitingRows, pendingIds] = await Promise.all([
+    keptWaitingForTrip(trip, boardings),
+    driverPendingStopIds(signedDriverId, [
+      ...listedStops.map((stop) => stop.id),
+      ...boardings
+        .filter((boarding) => boarding.tripId === trip.id && boarding.date === trip.date)
+        .map((boarding) => boarding.stopId),
+    ]),
+  ]);
   const runCode = runForTrip(trip.id, trip.date, runs);
   const ocasieActive = runCode === "in-progress";
   const openOcasii = ocasieActive
@@ -108,9 +120,10 @@ export default async function DrivePage(props: DrivePageProps) {
       stripeTestMode: payment.stripeSessionId !== null,
     };
   });
-  const waiting = waitingForTrip(trip, boardings).map((stop) => ({
+  const waiting = waitingRows.map((stop) => ({
     stopId: stop.stopId,
     stopName: stop.stopName,
+    pending: pendingIds.has(stop.stopId),
     count: stop.count,
     riders: stop.riders.map((rider) => {
       const found = paidRecordFor(payments, "boarding", rider.id);
@@ -150,12 +163,20 @@ export default async function DrivePage(props: DrivePageProps) {
       <div className="mt-4 flex items-center justify-between gap-3">
         <p className="text-sm font-semibold tracking-wide text-gold uppercase">Operator</p>
         {signedDriverId ? (
-          <Link
-            href="/sofer/autocolante"
-            className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
-          >
-            Autocolante
-          </Link>
+          <nav className="flex gap-3">
+            <Link
+              href="/sofer/rute"
+              className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
+            >
+              Puncte de îmbarcare
+            </Link>
+            <Link
+              href="/sofer/autocolante"
+              className="text-sm font-semibold text-pine underline underline-offset-2 hover:underline"
+            >
+              Autocolante
+            </Link>
+          </nav>
         ) : null}
       </div>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Condu cursa</h1>
@@ -198,6 +219,17 @@ export default async function DrivePage(props: DrivePageProps) {
       >
         Foaia zilei
       </Link>
+      <section className="mt-6 rounded-3xl border border-line bg-card p-4">
+        <h2 className="font-display text-2xl leading-none text-pine-deep">Opriri</h2>
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+          {listedStops.map((stop) => (
+            <li key={stop.id} className="break-words">
+              {stop.name}
+              {pendingIds.has(stop.id) ? <ReviewMark /> : null}
+            </li>
+          ))}
+        </ol>
+      </section>
       <DriveGate
         key={trip.id}
         view={{
@@ -210,7 +242,12 @@ export default async function DrivePage(props: DrivePageProps) {
           operator: trip.operator,
           locationUrl: trip.locationUrl,
           runCode,
-          next: nextListedStop(shownStops(trip), runCode),
+          next: nextListedStop(
+            listedStops.map((stop) => ({
+              name: pendingIds.has(stop.id) ? `${stop.name} · în verificare` : stop.name,
+            })),
+            runCode,
+          ),
           waiting,
           status: statusForTrip(trip.id, trip.date, reports, statuses),
           ocasieActive,
