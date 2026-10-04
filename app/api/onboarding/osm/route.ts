@@ -1,5 +1,33 @@
-import { readSignedDriverId } from "@/lib/drive-access";
+import { clientIp, readSignedDriverId } from "@/lib/drive-access";
 import { ROADS_NOTICE, STATIONS_NOTICE, loadCityStations, loadRoadOptions } from "@/lib/osm";
+
+const OSM_WINDOW_MS = 10 * 60 * 1000;
+const OSM_MAX_PER_IP = 24;
+
+function osmIpHits(): Map<string, number[]> {
+  const scope = globalThis as typeof globalThis & { __drumBunOsmIp?: Map<string, number[]> };
+  scope.__drumBunOsmIp ??= new Map();
+  return scope.__drumBunOsmIp;
+}
+
+function allowOsmIp(ip: string): boolean {
+  const now = Date.now();
+  const hits = osmIpHits();
+  const recent = (hits.get(ip) ?? []).filter((at) => now - at < OSM_WINDOW_MS);
+  if (recent.length >= OSM_MAX_PER_IP) {
+    hits.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 500) {
+    const oldest = hits.keys().next().value;
+    if (oldest) {
+      hits.delete(oldest);
+    }
+  }
+  return true;
+}
 
 /**
  * Station and road lookups for the driver form. A route handler, not a server action:
@@ -9,6 +37,12 @@ export async function POST(request: Request): Promise<Response> {
   // A cross-site form cannot send application/json without a preflight, so this also blocks CSRF.
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return Response.json({ ok: false, error: "Cerere invalidă." }, { status: 415 });
+  }
+  if (!allowOsmIp(await clientIp())) {
+    return Response.json(
+      { ok: false, error: "Prea multe căutări de stații. Încearcă peste câteva minute." },
+      { status: 429 },
+    );
   }
   const driverId = await readSignedDriverId();
   if (!driverId) {

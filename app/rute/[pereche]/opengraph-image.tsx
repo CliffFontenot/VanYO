@@ -1,7 +1,7 @@
 import { formatRon, formatTripCount } from "@/lib/format";
 import { BrandShareCard, OG_CONTENT_TYPE, OG_SIZE, RouteShareCard, cardResponse } from "@/lib/og";
 import { parseRouteSlug } from "@/lib/places";
-import { corridorStops, loadPairDepartures } from "@/lib/route-page";
+import { loadPairDepartures, pairEnds } from "@/lib/route-page";
 
 export const alt = "Rută Drum Bun";
 export const size = OG_SIZE;
@@ -13,23 +13,23 @@ export default async function Image({ params }: { params: Promise<{ pereche: str
   if (!pair) {
     return cardResponse(<BrandShareCard headline="Pagină negăsită" lede="Rute" />);
   }
-  const stops = corridorStops(pair);
-  if (!stops) {
-    return cardResponse(
-      <RouteShareCard
-        from={pair.from.name}
-        to={pair.to.name}
-        detail="Încă nu avem curse"
-        countLabel="Anunță-mă"
-        priceLabel={null}
-      />,
-    );
-  }
-  let detail = "Orare și prețuri";
-  let countLabel = "Microbuz";
+  const ends = pairEnds(pair);
+  let detail = "Încă nu avem curse";
+  let countLabel = "Anunță-mă";
   let priceLabel: string | null = null;
   try {
-    const trips = await loadPairDepartures(stops.from, stops.to);
+    const trips = ends ? await loadPairDepartures(ends.from, ends.to) : [];
+    if (trips.length === 0) {
+      return cardResponse(
+        <RouteShareCard
+          from={pair.from.name}
+          to={pair.to.name}
+          detail={detail}
+          countLabel={countLabel}
+          priceLabel={priceLabel}
+        />,
+      );
+    }
     let lowest: number | null = null;
     for (const trip of trips) {
       if (lowest === null || trip.priceRon < lowest) {

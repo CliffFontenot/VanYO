@@ -5,7 +5,8 @@ export const OG_HEIGHT = 630;
 export const OG_LOCALE = "ro_RO";
 export const SITE_NAME = "Drum Bun";
 
-export const HOME_DESCRIPTION = "O călătorie bună. Curse între București, Ploiești și Sinaia.";
+export const HOME_DESCRIPTION =
+  "O călătorie bună. Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.";
 
 type ShareImage = {
   url: string;

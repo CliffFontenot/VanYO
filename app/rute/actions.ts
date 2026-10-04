@@ -2,7 +2,9 @@
 
 import { redirect, unstable_rethrow } from "next/navigation";
 import { clientIp } from "@/lib/drive-access";
-import { pairByIds, pairIsServed } from "@/lib/places";
+import { todayInBucharest } from "@/lib/format";
+import { pairByIds } from "@/lib/places";
+import { loadPairDepartures, pairEnds } from "@/lib/route-page";
 import { normalizeRomanianPhone } from "@/lib/phone-ro";
 import { signUpForRoute, type WaitlistNoticeCode } from "@/lib/waitlist";
 
@@ -19,7 +21,9 @@ export async function joinRouteWaitlist(formData: FormData): Promise<void> {
   if (!pair) {
     redirect("/rute?anunt=fail");
   }
-  if (pairIsServed(pair)) {
+  const ends = pairEnds(pair);
+  const trips = ends ? await loadPairDepartures(ends.from, ends.to, todayInBucharest()) : [];
+  if (trips.length > 0) {
     redirect(back);
   }
 

@@ -65,7 +65,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <footer className="border-t border-line px-4 py-5 text-center text-sm text-muted">
-          <p>Drum Bun · București, Ploiești, Sinaia</p>
+          <p>Drum Bun · Microbuze în România</p>
+          <p className="mt-1">Primele rute: București – Ploiești – Sinaia</p>
           <p className="mt-1">
             Prețuri în RON · {SAMPLE_LABEL} și {OPERATOR_LABEL}
           </p>

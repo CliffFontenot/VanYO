@@ -1,5 +1,7 @@
-import { CITIES, isCityId, type CityId } from "@/lib/corridor";
+import { CITIES } from "@/lib/corridor";
 import { addDays, minutesBetween, todayInBucharest } from "@/lib/format";
+import { distanceMeters } from "@/lib/phone-position";
+import { isCityId, placeById, type CityId } from "@/lib/places";
 
 export const SAMPLE_LABEL = "SAMPLE" as const;
 export const OPERATOR_LABEL = "OPERATOR" as const;
@@ -8,27 +10,55 @@ export type TripLabel = typeof SAMPLE_LABEL | typeof OPERATOR_LABEL;
 /** dayOffset 0 is today in Europe/Bucharest. 0–6 is the next 7 days. */
 export const SAMPLE_WINDOW_DAYS = 7;
 
-const STOP_IDS = ["bucharest-militari", "ploiesti-gara-de-sud", "sinaia"] as const;
+export const CATALOG_STOP_IDS = ["bucharest-militari", "ploiesti-gara-de-sud", "sinaia"] as const;
 
-export type StopId = (typeof STOP_IDS)[number];
+export type CatalogStopId = (typeof CATALOG_STOP_IDS)[number];
 
-const EXPECTED_STOPS: Record<StopId, { cityId: CityId; name: string }> = {
+/** A catalog stop, or the anchor stop of any other place (`place-<city id>`). */
+export type StopId = string;
+
+const CATALOG_CITIES = ["bucharest", "ploiesti", "sinaia"] as const;
+
+const EXPECTED_STOPS: Record<CatalogStopId, { cityId: CityId; name: string }> = {
   "bucharest-militari": { cityId: "bucharest", name: "București Militari" },
   "ploiesti-gara-de-sud": { cityId: "ploiesti", name: "Ploiești Gara de Sud" },
   sinaia: { cityId: "sinaia", name: "Sinaia" },
 };
 
-const REALISTIC_MINUTES: Record<CityId, Partial<Record<CityId, readonly [number, number]>>> = {
-  bucharest: { ploiesti: [70, 110], sinaia: [120, 170] },
-  ploiesti: { bucharest: [70, 110], sinaia: [55, 95] },
-  sinaia: { bucharest: [120, 170], ploiesti: [55, 95] },
+const CATALOG_PINS: Record<CatalogStopId, { latitude: number; longitude: number }> = {
+  "bucharest-militari": { latitude: 44.4345, longitude: 26.0188 },
+  "ploiesti-gara-de-sud": { latitude: 44.9233, longitude: 26.0167 },
+  sinaia: { latitude: 45.3494, longitude: 25.5514 },
 };
 
+/** The original corridor keeps these ranges. Other pairs use a distance estimate. */
+const CORRIDOR_RANGES: Record<string, readonly [number, number]> = {
+  "bucharest|ploiesti": [70, 110],
+  "ploiesti|bucharest": [70, 110],
+  "bucharest|sinaia": [120, 170],
+  "sinaia|bucharest": [120, 170],
+  "ploiesti|sinaia": [55, 95],
+  "sinaia|ploiesti": [55, 95],
+};
+
+const ROAD_FACTOR = 1.3;
+const MINIBUS_KMH = 70;
+const MIN_DRIVE_MINUTES = 15;
+const MAX_DRIVE_MINUTES = 16 * 60;
+
 export type Stop = {
-  id: StopId;
+  id: CatalogStopId;
   cityId: CityId;
   name: string;
   label: typeof SAMPLE_LABEL;
+};
+
+export type KnownStop = {
+  id: StopId;
+  cityId: CityId;
+  name: string;
+  latitude: number;
+  longitude: number;
 };
 
 export type Operator = {
@@ -67,8 +97,8 @@ export type Trip = {
   operator: string;
   seatsLeft: number;
   locationUrl: string | null;
-  /** Ordered calls, including the destination. Null uses the corridor stops. */
-  itinerary: { id: string; name: string }[] | null;
+  /** Ordered calls, including the destination. Null uses the stops between the cities. */
+  itinerary: { id: string; name: string; cityId: string }[] | null;
   listingStatus: "public" | "pending" | "rejected";
 };
 
@@ -81,7 +111,7 @@ export type ParsedCatalog = {
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TRIP_ID_PATTERN = /^sample-[a-z0-9-]+$/;
 
-export const STOPS: readonly Stop[] = STOP_IDS.map((id) => {
+export const STOPS: readonly Stop[] = CATALOG_STOP_IDS.map((id) => {
   const expected = EXPECTED_STOPS[id];
   return {
     id,
@@ -91,39 +121,153 @@ export const STOPS: readonly Stop[] = STOP_IDS.map((id) => {
   };
 });
 
-const STOP_BY_ID = new Map(STOPS.map((stop) => [stop.id, stop]));
-const STOP_BY_CITY = new Map(STOPS.map((stop) => [stop.cityId, stop]));
+export function isCatalogCity(cityId: string): boolean {
+  return (CATALOG_CITIES as readonly string[]).includes(cityId);
+}
+
+export function isCatalogStopId(value: string): value is CatalogStopId {
+  return (CATALOG_STOP_IDS as readonly string[]).includes(value);
+}
+
+export function anchorStopId(cityId: string): string {
+  return `place-${cityId}`;
+}
+
+/** Catalog stop for the original three cities. One anchor stop for every other place. */
+export function endpointStopId(cityId: string): StopId | undefined {
+  if (!isCityId(cityId)) {
+    return undefined;
+  }
+  if (cityId === "bucharest") {
+    return "bucharest-militari";
+  }
+  if (cityId === "ploiesti") {
+    return "ploiesti-gara-de-sud";
+  }
+  if (cityId === "sinaia") {
+    return "sinaia";
+  }
+  return anchorStopId(cityId);
+}
+
+export function knownStop(id: string): KnownStop | undefined {
+  if (isCatalogStopId(id)) {
+    const expected = EXPECTED_STOPS[id];
+    const pin = CATALOG_PINS[id];
+    return {
+      id,
+      cityId: expected.cityId,
+      name: expected.name,
+      latitude: pin.latitude,
+      longitude: pin.longitude,
+    };
+  }
+  if (!id.startsWith("place-")) {
+    return undefined;
+  }
+  const cityId = id.slice("place-".length);
+  if (!isCityId(cityId) || isCatalogCity(cityId)) {
+    return undefined;
+  }
+  const place = placeById(cityId);
+  if (!place) {
+    return undefined;
+  }
+  return {
+    id,
+    cityId: place.id,
+    name: place.name,
+    latitude: place.latitude,
+    longitude: place.longitude,
+  };
+}
 
 export function isStopId(value: string): value is StopId {
-  return (STOP_IDS as readonly string[]).includes(value);
+  return knownStop(value) !== undefined;
 }
 
 export function resolveStopId(value: string): StopId | undefined {
-  if (isStopId(value)) {
-    return value;
+  const text = value.trim();
+  if (isCatalogStopId(text)) {
+    return text;
   }
-  if (isCityId(value)) {
-    return STOP_BY_CITY.get(value)?.id;
+  if (isCityId(text)) {
+    return endpointStopId(text);
+  }
+  if (isStopId(text)) {
+    return text;
   }
   return undefined;
 }
 
 export function stopName(id: StopId): string {
-  return requiredStop(id).name;
+  return knownStop(id)?.name ?? id;
+}
+
+export function cityOfStop(id: string): CityId | null {
+  return knownStop(id)?.cityId ?? null;
+}
+
+/** Haversine kilometres times a road factor, at a minibus speed, inside sane bounds. */
+export function estimateDriveMinutes(from: StopId, to: StopId): number | null {
+  const start = knownStop(from);
+  const end = knownStop(to);
+  if (!start || !end || start.cityId === end.cityId) {
+    return null;
+  }
+  const kilometres = (distanceMeters(start, end) / 1000) * ROAD_FACTOR;
+  const minutes = Math.round((kilometres / MINIBUS_KMH) * 60);
+  return Math.min(MAX_DRIVE_MINUTES, Math.max(MIN_DRIVE_MINUTES, minutes));
+}
+
+export function durationBounds(from: StopId, to: StopId): readonly [number, number] | null {
+  const start = knownStop(from);
+  const end = knownStop(to);
+  if (!start || !end || start.cityId === end.cityId) {
+    return null;
+  }
+  const corridor = CORRIDOR_RANGES[`${start.cityId}|${end.cityId}`];
+  if (corridor) {
+    return corridor;
+  }
+  const estimate = estimateDriveMinutes(from, to);
+  if (estimate === null) {
+    return null;
+  }
+  const low = Math.max(MIN_DRIVE_MINUTES, Math.round(estimate * 0.6));
+  const high = Math.min(MAX_DRIVE_MINUTES, Math.max(low + 10, Math.round(estimate * 1.4)));
+  return [low, high];
 }
 
 export function isRealisticDuration(from: StopId, to: StopId, minutes: number): boolean {
-  const range = REALISTIC_MINUTES[EXPECTED_STOPS[from].cityId][EXPECTED_STOPS[to].cityId];
-  return Boolean(range && minutes >= range[0] && minutes <= range[1]);
+  const range = durationBounds(from, to);
+  return Boolean(range && Number.isInteger(minutes) && minutes >= range[0] && minutes <= range[1]);
 }
 
-/** Middle of the corridor range, so a saved driver trip still passes the duration check. */
+/**
+ * Planned minutes when the driving cache has no duration.
+ * Corridor pairs stay on the middle of the existing range.
+ */
 export function corridorDurationMinutes(from: StopId, to: StopId): number | null {
-  const range = REALISTIC_MINUTES[EXPECTED_STOPS[from].cityId][EXPECTED_STOPS[to].cityId];
-  if (!range) {
+  const start = knownStop(from);
+  const end = knownStop(to);
+  if (!start || !end || start.cityId === end.cityId) {
     return null;
   }
-  return Math.round((range[0] + range[1]) / 2);
+  const corridor = CORRIDOR_RANGES[`${start.cityId}|${end.cityId}`];
+  if (corridor) {
+    return Math.round((corridor[0] + corridor[1]) / 2);
+  }
+  return estimateDriveMinutes(from, to);
+}
+
+/** Pull a driving duration into the accepted range so a saved trip is not dropped later. */
+export function clampDuration(from: StopId, to: StopId, minutes: number): number | null {
+  const range = durationBounds(from, to);
+  if (!range || !Number.isFinite(minutes)) {
+    return null;
+  }
+  return Math.min(range[1], Math.max(range[0], Math.round(minutes)));
 }
 
 export function materializeSampleTrip(
@@ -173,8 +317,8 @@ export function parseCatalog(input: unknown): ParsedCatalog {
   return { stops, operators, trips };
 }
 
-function requiredStop(id: StopId): Stop {
-  const stop = STOP_BY_ID.get(id);
+function requiredStop(id: StopId): KnownStop {
+  const stop = knownStop(id);
   if (!stop) {
     fail(`Unknown stop ${id}.`);
   }
@@ -189,7 +333,7 @@ function parseStops(value: unknown): Stop[] {
   if (stops.length !== CITIES.length) {
     fail(`Expected ${CITIES.length} stops.`);
   }
-  const ordered = STOP_IDS.map((id) => {
+  const ordered = CATALOG_STOP_IDS.map((id) => {
     const matches = stops.filter((stop) => stop.id === id);
     if (matches.length !== 1) {
       fail(`Expected one ${id} stop.`);
@@ -208,7 +352,7 @@ function parseStop(value: unknown): Stop {
   if (!isRecord(value) || typeof value.id !== "string") {
     fail("Each stop needs an id.");
   }
-  if (!isStopId(value.id)) {
+  if (!isCatalogStopId(value.id)) {
     fail(`Unknown stop id ${value.id}.`);
   }
   if (value.label !== SAMPLE_LABEL) {

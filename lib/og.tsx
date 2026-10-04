@@ -36,7 +36,7 @@ export async function cardResponse(element: ReactElement): Promise<ImageResponse
 export function BrandShareCard({
   kicker = "Drum Bun",
   headline,
-  lede = "București · Ploiești · Sinaia",
+  lede = "România · primele rute: București, Ploiești, Sinaia",
 }: {
   kicker?: string;
   headline: string;

@@ -2,7 +2,9 @@
 
 import Form from "next/form";
 import { useState } from "react";
-import { OPERATOR_LABEL, resolveStopId, SAMPLE_LABEL, STOPS, type StopId } from "@/lib/trips";
+import { labelForChoice, PlaceField } from "@/components/place-field";
+import { OPERATOR_LABEL, SAMPLE_LABEL } from "@/lib/trips";
+import type { PickerChoice } from "@/lib/picker-choice";
 
 export type SearchDefaults = {
   from: string;
@@ -10,17 +12,15 @@ export type SearchDefaults = {
   date: string;
 };
 
-const fieldClassName =
-  "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
-
-export function SearchForm({ defaults }: { defaults: SearchDefaults }) {
-  const initialFrom: StopId = resolveStopId(defaults.from) ?? "bucharest-militari";
-  const requestedTo = resolveStopId(defaults.to);
-  const initialTo: StopId =
-    requestedTo && requestedTo !== initialFrom ? requestedTo : otherStop(initialFrom);
-
-  const [from, setFrom] = useState<StopId>(initialFrom);
-  const [to, setTo] = useState<StopId>(initialTo);
+export function SearchForm({
+  defaults,
+  choices,
+}: {
+  defaults: SearchDefaults;
+  choices: readonly PickerChoice[];
+}) {
+  const [from, setFrom] = useState(labelForChoice(defaults.from, choices) || "București");
+  const [to, setTo] = useState(labelForChoice(defaults.to, choices) || "Sinaia");
   const [date, setDate] = useState(defaults.date);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,37 +35,25 @@ export function SearchForm({ defaults }: { defaults: SearchDefaults }) {
       action="/trips"
       className="rounded-3xl border border-line bg-card p-4 shadow-[0_18px_40px_-28px_rgba(28,23,18,0.65)]"
       onSubmit={(event) => {
-        if (from === to) {
+        if (from.trim() !== "" && from.trim() === to.trim()) {
           event.preventDefault();
           setError("Alege orașe diferite.");
         }
       }}
     >
       <div className="grid gap-4">
-        <div>
-          <label htmlFor="from" className="text-sm font-semibold">
-            De unde
-          </label>
-          <select
-            id="from"
-            name="from"
-            value={from}
-            onChange={(event) => {
-              const stopId = resolveStopId(event.target.value);
-              if (stopId) {
-                setFrom(stopId);
-              }
-              setError(null);
-            }}
-            className={fieldClassName}
-          >
-            {STOPS.map((stop) => (
-              <option key={stop.id} value={stop.id}>
-                {stop.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <PlaceField
+          id="from"
+          name="from"
+          label="De unde"
+          choices={choices}
+          value={from}
+          required
+          onChange={(value) => {
+            setFrom(value);
+            setError(null);
+          }}
+        />
 
         <div className="flex justify-center">
           <button
@@ -77,30 +65,18 @@ export function SearchForm({ defaults }: { defaults: SearchDefaults }) {
           </button>
         </div>
 
-        <div>
-          <label htmlFor="to" className="text-sm font-semibold">
-            Până unde
-          </label>
-          <select
-            id="to"
-            name="to"
-            value={to}
-            onChange={(event) => {
-              const stopId = resolveStopId(event.target.value);
-              if (stopId) {
-                setTo(stopId);
-              }
-              setError(null);
-            }}
-            className={fieldClassName}
-          >
-            {STOPS.map((stop) => (
-              <option key={stop.id} value={stop.id}>
-                {stop.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <PlaceField
+          id="to"
+          name="to"
+          label="Până unde"
+          choices={choices}
+          value={to}
+          required
+          onChange={(value) => {
+            setTo(value);
+            setError(null);
+          }}
+        />
 
         <div>
           <label htmlFor="date" className="text-sm font-semibold">
@@ -116,7 +92,7 @@ export function SearchForm({ defaults }: { defaults: SearchDefaults }) {
               setDate(event.target.value);
               setError(null);
             }}
-            className={fieldClassName}
+            className="mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink"
           />
         </div>
       </div>
@@ -139,8 +115,4 @@ export function SearchForm({ defaults }: { defaults: SearchDefaults }) {
       </p>
     </Form>
   );
-}
-
-function otherStop(stopId: StopId): StopId {
-  return stopId === "sinaia" ? "bucharest-militari" : "sinaia";
 }

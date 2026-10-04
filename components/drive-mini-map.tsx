@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PhoneTracking, PhonePoint } from "@/components/phone-tracker";
-import { distanceMeters, openStreetMapEmbedUrl } from "@/lib/phone-position";
+import { distanceMeters, openStreetMapBoundsUrl, openStreetMapEmbedUrl, ROMANIA_MAP_BOUNDS } from "@/lib/phone-position";
 
 /** Reload the map iframe only after a real move, not on every GPS tick. */
 const MAP_MOVE_METERS = 8;
@@ -14,7 +14,7 @@ export function DriveMiniMap({ tracking }: { tracking: PhoneTracking }) {
     setShown(fix);
   }
 
-  if (!tracking.active || !shown) {
+  if (!tracking.active) {
     return null;
   }
 
@@ -24,7 +24,11 @@ export function DriveMiniMap({ tracking }: { tracking: PhoneTracking }) {
       <div className="mt-3 h-44 overflow-hidden rounded-2xl border border-line">
         <iframe
           title="Harta telefonului"
-          src={openStreetMapEmbedUrl(shown.latitude, shown.longitude)}
+          src={
+            shown
+              ? openStreetMapEmbedUrl(shown.latitude, shown.longitude)
+              : openStreetMapBoundsUrl(ROMANIA_MAP_BOUNDS)
+          }
           className="h-full w-full"
           referrerPolicy="no-referrer-when-downgrade"
         />

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { RunLabel } from "@/components/run-label";
 import { SampleBadge } from "@/components/sample-badge";
 import { StatusPill } from "@/components/status-pill";
-import { openStreetMapEmbedUrl } from "@/lib/phone-position";
+import { openStreetMapBoundsUrl, openStreetMapEmbedUrl, ROMANIA_MAP_BOUNDS } from "@/lib/phone-position";
 import {
   RIDE_FOLLOW_POLL_MS,
   RIDE_SHARE_LIMIT_MESSAGE,
@@ -73,7 +73,7 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
   const mapUrl =
     view.live && view.latitude !== null && view.longitude !== null
       ? openStreetMapEmbedUrl(view.latitude, view.longitude)
-      : null;
+      : openStreetMapBoundsUrl(ROMANIA_MAP_BOUNDS);
   const showDriver = view.driverFirstName !== null || view.plate !== null;
 
   return (
@@ -112,16 +112,14 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
 
       <section className="mt-4 rounded-3xl border border-line bg-card p-4" aria-label="Poziția autobuzului">
         <h2 className="font-display text-2xl leading-none text-pine-deep">Poziția autobuzului</h2>
-        {mapUrl ? (
-          <div className="mt-3 h-64 overflow-hidden rounded-2xl border border-line">
-            <iframe
-              title="Harta autobuzului"
-              src={mapUrl}
-              className="h-full w-full"
-              referrerPolicy="no-referrer"
-            />
-          </div>
-        ) : null}
+        <div className="mt-3 h-64 overflow-hidden rounded-2xl border border-line">
+          <iframe
+            title="Harta autobuzului"
+            src={mapUrl}
+            className="h-full w-full"
+            referrerPolicy="no-referrer"
+          />
+        </div>
         {view.updatedLabel ? (
           <p className="mt-3 text-sm text-muted" data-testid="ride-updated">
             {view.updatedLabel}

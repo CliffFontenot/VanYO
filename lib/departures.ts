@@ -1,18 +1,21 @@
 import { connection } from "next/server";
 import {
   OPERATOR_LABEL,
-  STOPS,
   getTrip,
   isRealisticDuration,
   isStopId,
+  knownStop,
   listSampleTrips,
-  searchTrips,
   type StopId,
   type Trip,
 } from "@/lib/catalog";
+import { cityOfStop, endpointStopId } from "@/lib/catalog-shared";
+import { ensureCityStop } from "@/lib/city-stop";
 import { query } from "@/lib/db";
 import { extendShortDepartures } from "@/lib/drivers";
-import { isIsoDate, minutesBetween, todayInBucharest } from "@/lib/format";
+import { addDays, isIsoDate, minutesBetween, todayInBucharest } from "@/lib/format";
+import { shownStops } from "@/lib/route-stops";
+import { itineraryCovers, type SearchEnd } from "@/lib/trip-match";
 import { readLocationMap } from "@/lib/locations";
 import { parseLiveLocationUrl } from "@/lib/map-link";
 import { readPayments } from "@/lib/payments";
@@ -84,32 +87,52 @@ export async function listCatalogTrips(today = todayInBucharest()): Promise<Trip
 }
 
 export async function searchDepartures(
-  from: StopId,
-  to: StopId,
+  from: SearchEnd,
+  to: SearchEnd,
   date: string,
   today = todayInBucharest(),
 ): Promise<Trip[]> {
   await connection();
-  try {
-    await extendShortDepartures(from, to, today);
-  } catch {
-    console.error("[horizon] could not extend departures");
+  const fromStop = endpointStopId(from.cityId);
+  const toStop = endpointStopId(to.cityId);
+  if (fromStop && toStop && fromStop !== toStop) {
+    try {
+      await extendShortDepartures(fromStop, toStop, today);
+    } catch {
+      console.error("[horizon] could not extend departures");
+    }
   }
   const [sampleTrips, operatorTrips, locations] = await Promise.all([
-    searchTrips(from, to, date, today),
+    listSampleTrips(today),
     readOperatorTrips(),
     readLocationMap(),
   ]);
-  const matched = operatorTrips.filter(
-    (trip) => trip.fromStopId === from && trip.toStopId === to && trip.date === date,
-  );
+  const dated = operatorTrips.filter((trip) => trip.date === date);
   const added = await withItineraries(
-    matched.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
+    dated.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
   );
-  const trips = [...sampleTrips, ...added]
-    .map((trip) => applySampleLocation(trip, locations))
-    .sort(compareTrips);
+  const matched = [...sampleTrips.filter((trip) => trip.date === date), ...added].filter((trip) =>
+    itineraryCovers(shownStops(trip), from, to),
+  );
+  const trips = matched.map((trip) => applySampleLocation(trip, locations)).sort(compareTrips);
   return applyPaidSeats(trips);
+}
+
+/** Public trips in the next 7 days. Does not extend the horizon. */
+export async function listPublicTripsInWindow(today = todayInBucharest()): Promise<Trip[]> {
+  await connection();
+  const end = addDays(today, 6);
+  const [sampleTrips, operatorTrips, locations] = await Promise.all([
+    listSampleTrips(today),
+    readOperatorTrips(),
+    readLocationMap(),
+  ]);
+  const listed = await withItineraries(
+    operatorTrips.map((record) => ({ trip: toTrip(record), routeId: record.routeId, departureId: record.departureId })),
+  );
+  return [...sampleTrips, ...listed]
+    .map((trip) => applySampleLocation(trip, locations))
+    .filter((trip) => trip.date >= today && trip.date <= end && trip.listingStatus === "public");
 }
 
 export async function getDeparture(id: string, today = todayInBucharest()): Promise<Trip | undefined> {
@@ -190,8 +213,16 @@ export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {
     departureId: null,
   };
 
-  await query(
-    (sql) => sql`
+  await query(async (sql) => {
+    const fromCity = cityOfStop(record.fromStopId);
+    const toCity = cityOfStop(record.toStopId);
+    if (fromCity) {
+      await ensureCityStop(sql, fromCity);
+    }
+    if (toCity) {
+      await ensureCityStop(sql, toCity);
+    }
+    await sql`
       INSERT INTO trips (
         id, label, day_offset, service_date, from_stop_id, to_stop_id,
         departs_at, arrives_at, price_ron, operator_id, operator_name,
@@ -202,8 +233,8 @@ export async function saveOperatorTrip(input: NewOperatorTrip): Promise<Trip> {
         ${record.priceRon}, ${null}, ${record.operatorName}, ${record.seatsLeft},
         ${record.locationUrl}
       )
-    `,
-  );
+    `;
+  });
 
   return toTrip(record);
 }
@@ -278,7 +309,7 @@ function applySampleLocation(trip: Trip, locations: ReadonlyMap<string, string>)
 }
 
 function requiredStop(id: StopId) {
-  const stop = STOPS.find((item) => item.id === id);
+  const stop = knownStop(id);
   if (!stop) {
     throw new Error(`Unknown stop ${id}.`);
   }
@@ -383,11 +414,11 @@ async function withItineraries(
 ): Promise<Trip[]> {
   const departureIds = entries.flatMap((entry) => (entry.departureId ? [entry.departureId] : []));
   const routeIds = entries.flatMap((entry) => (!entry.departureId && entry.routeId ? [entry.routeId] : []));
-  const grouped = new Map<string, { id: string; name: string }[]>();
+  const grouped = new Map<string, { id: string; name: string; cityId: string }[]>();
   if (departureIds.length > 0) {
     const rows = await query(
-      (sql) => sql<{ owner_id: string; stop_id: string; name: string }[]>`
-        SELECT ds.departure_id AS owner_id, ds.stop_id, s.name
+      (sql) => sql<{ owner_id: string; stop_id: string; name: string; city_id: string }[]>`
+        SELECT ds.departure_id AS owner_id, ds.stop_id, s.name, s.city_id
         FROM driver_departure_stops ds
         JOIN stops s ON s.id = ds.stop_id
         WHERE ds.departure_id IN ${sql(departureIds)}
@@ -396,14 +427,14 @@ async function withItineraries(
     );
     for (const row of rows) {
       const list = grouped.get(row.owner_id) ?? [];
-      list.push({ id: row.stop_id, name: row.name });
+      list.push({ id: row.stop_id, name: row.name, cityId: row.city_id });
       grouped.set(row.owner_id, list);
     }
   }
   if (routeIds.length > 0) {
     const rows = await query(
-      (sql) => sql<{ owner_id: string; stop_id: string; name: string }[]>`
-        SELECT rs.route_id AS owner_id, rs.stop_id, s.name
+      (sql) => sql<{ owner_id: string; stop_id: string; name: string; city_id: string }[]>`
+        SELECT rs.route_id AS owner_id, rs.stop_id, s.name, s.city_id
         FROM driver_route_stops rs
         JOIN stops s ON s.id = rs.stop_id
         WHERE rs.route_id IN ${sql(routeIds)}
@@ -412,7 +443,7 @@ async function withItineraries(
     );
     for (const row of rows) {
       const list = grouped.get(row.owner_id) ?? [];
-      list.push({ id: row.stop_id, name: row.name });
+      list.push({ id: row.stop_id, name: row.name, cityId: row.city_id });
       grouped.set(row.owner_id, list);
     }
   }

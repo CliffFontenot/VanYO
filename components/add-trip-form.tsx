@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { addDeparture, type DepartureFormState } from "@/app/admin/actions";
 import { useOperatorName } from "@/components/operator-name";
-import { OPERATOR_LABEL, STOPS, resolveStopId, type StopId } from "@/lib/trips";
+import { PLACES } from "@/lib/places";
+import { OPERATOR_LABEL } from "@/lib/trips";
 
 const initialState: DepartureFormState = { error: null, saved: false };
 
@@ -14,8 +15,9 @@ export function AddTripForm({ today }: { today: string }) {
   const unlockedName = useOperatorName();
   const [state, formAction, pending] = useActionState(addDeparture, initialState);
   const [operator, setOperator] = useState(unlockedName);
-  const [from, setFrom] = useState<StopId>("bucharest-militari");
-  const [to, setTo] = useState<StopId>("sinaia");
+  const places = [...PLACES].sort((left, right) => left.name.localeCompare(right.name, "ro"));
+  const [from, setFrom] = useState("bucharest");
+  const [to, setTo] = useState("sinaia");
   const [date, setDate] = useState(today);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -55,17 +57,14 @@ export function AddTripForm({ today }: { today: string }) {
             name="from"
             value={from}
             onChange={(event) => {
-              const stopId = resolveStopId(event.target.value);
-              if (stopId) {
-                setFrom(stopId);
-              }
+              setFrom(event.target.value);
               setLocalError(null);
             }}
             className={fieldClassName}
           >
-            {STOPS.map((stop) => (
-              <option key={stop.id} value={stop.id}>
-                {stop.name}
+            {places.map((place) => (
+              <option key={place.id} value={place.id}>
+                {place.name}
               </option>
             ))}
           </select>
@@ -79,17 +78,14 @@ export function AddTripForm({ today }: { today: string }) {
             name="to"
             value={to}
             onChange={(event) => {
-              const stopId = resolveStopId(event.target.value);
-              if (stopId) {
-                setTo(stopId);
-              }
+              setTo(event.target.value);
               setLocalError(null);
             }}
             className={fieldClassName}
           >
-            {STOPS.map((stop) => (
-              <option key={stop.id} value={stop.id}>
-                {stop.name}
+            {places.map((place) => (
+              <option key={place.id} value={place.id}>
+                {place.name}
               </option>
             ))}
           </select>

@@ -28,8 +28,7 @@ export const CODE_WRONG_ERROR = "Cod greșit.";
 export const CODE_EXPIRED_ERROR = "Codul a expirat. Cere unul nou.";
 export const CODE_ATTEMPTS_ERROR = "Prea multe încercări. Cere un cod nou.";
 export const CODE_USED_ERROR = "Codul a fost deja folosit. Cere unul nou.";
-export const OUTSIDE_CORRIDOR_ERROR =
-  "Alege un loc pe coridorul București – Ploiești – Sinaia.";
+export const OUTSIDE_CORRIDOR_ERROR = "Alege un loc din România.";
 
 export type ExistingStopDraft = { kind: "existing"; id: string };
 export type NewStopDraft = { kind: "new"; name: string; latitude: number; longitude: number };

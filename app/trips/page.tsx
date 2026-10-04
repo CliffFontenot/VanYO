@@ -10,10 +10,10 @@ import { normalizeReferralCode } from "@/lib/referral-code";
 import { readRiderReports } from "@/lib/reports";
 import { readRunStates, runForTrip } from "@/lib/run-state";
 import { loadListedTrips, searchCardFor } from "@/lib/search-card";
-import { parseSearch, readParam, type SearchErrorCode } from "@/lib/search";
+import { listPickerChoices, parseSearch, readParam, type SearchErrorCode } from "@/lib/search";
 import { shareMetadata } from "@/lib/share-metadata";
 import { statusForTrip } from "@/lib/trip-status";
-import { stopName } from "@/lib/trips";
+import { searchToken } from "@/lib/trip-match";
 
 export async function generateMetadata(props: PageProps<"/trips">): Promise<Metadata> {
   const params = await props.searchParams;
@@ -21,7 +21,7 @@ export async function generateMetadata(props: PageProps<"/trips">): Promise<Meta
   if (!card) {
     return {
       title: "Curse",
-      description: "Curse între București, Ploiești și Sinaia.",
+      description: "Curse de microbuz în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.",
     };
   }
   const image = `/og/cautare?from=${encodeURIComponent(card.from)}&to=${encodeURIComponent(card.to)}&date=${encodeURIComponent(card.date)}`;
@@ -34,18 +34,19 @@ export async function generateMetadata(props: PageProps<"/trips">): Promise<Meta
 
 const SEARCH_ERRORS: Record<SearchErrorCode, string> = {
   missing: "Completează de unde, până unde și data.",
-  "outside-corridor": "Alege un oraș din coridor: București, Ploiești sau Sinaia.",
+  "outside-corridor": "Alege un oraș din România.",
   "same-city": "Alege orașe diferite.",
   "bad-date": "Data nu este validă.",
 };
 
 export default async function TripsPage(props: PageProps<"/trips">) {
   const params = await props.searchParams;
-  const parsed = parseSearch({
+  const parsed = await parseSearch({
     from: readParam(params.from),
     to: readParam(params.to),
     date: readParam(params.date),
   });
+  const choices = await listPickerChoices();
   const today = todayInBucharest();
   const referralCode = normalizeReferralCode(readParam(params.ref));
 
@@ -59,6 +60,7 @@ export default async function TripsPage(props: PageProps<"/trips">) {
         </p>
         <div className="mt-6">
           <SearchForm
+            choices={choices}
             defaults={{
               from: parsed.from,
               to: parsed.to,
@@ -73,18 +75,18 @@ export default async function TripsPage(props: PageProps<"/trips">) {
   const [reports, statuses, trips, boardings, runs] = await Promise.all([
     readRiderReports(),
     readOperatorStatuses(),
-    loadListedTrips(parsed.from, parsed.to, parsed.date),
+    loadListedTrips(readParam(params.from), readParam(params.to), readParam(params.date)),
     readBoardings(),
     readRunStates(),
   ]);
-  const changeHref = `/?from=${parsed.from}&to=${parsed.to}&date=${parsed.date}`;
+  const changeHref = `/?from=${encodeURIComponent(searchToken(parsed.from))}&to=${encodeURIComponent(searchToken(parsed.to))}&date=${parsed.date}`;
 
   return (
     <div>
       {referralCode ? <RememberReferral code={referralCode} /> : null}
       <h1 className="font-display text-4xl leading-none text-pine-deep">Curse</h1>
       <p className="mt-3 text-lg font-semibold">
-        {stopName(parsed.from)} → {stopName(parsed.to)}
+        {parsed.from.label} → {parsed.to.label}
       </p>
       <p className="mt-1 text-muted capitalize">{formatDateRo(parsed.date)}</p>
       <p className="mt-3 text-sm font-semibold text-pine">{formatTripCount(trips.length)}</p>

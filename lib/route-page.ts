@@ -1,22 +1,21 @@
 import { cache } from "react";
-import { searchDepartures } from "@/lib/departures";
-import { SAMPLE_WINDOW_DAYS, resolveStopId, type StopId, type Trip } from "@/lib/catalog-shared";
+import { listPublicTripsInWindow, searchDepartures } from "@/lib/departures";
+import { SAMPLE_WINDOW_DAYS, type Trip } from "@/lib/catalog-shared";
 import { addDays, todayInBucharest } from "@/lib/format";
-import { type RoutePair } from "@/lib/places";
+import { isCityId, pairByIds, type RoutePair } from "@/lib/places";
+import { shownStops } from "@/lib/route-stops";
+import { citySearchEnd, type SearchEnd } from "@/lib/trip-match";
 
 export type DepartureDay = {
   date: string;
   trips: Trip[];
 };
 
-/** Stops the catalog search understands. Null when either end is outside the corridor. */
-export function corridorStops(pair: RoutePair): { from: StopId; to: StopId } | null {
-  if (!pair.from.cityId || !pair.to.cityId) {
-    return null;
-  }
-  const from = resolveStopId(pair.from.cityId);
-  const to = resolveStopId(pair.to.cityId);
-  if (!from || !to || from === to) {
+/** City ends for a route page. Every place pair can be searched. */
+export function pairEnds(pair: RoutePair): { from: SearchEnd; to: SearchEnd } | null {
+  const from = citySearchEnd(pair.from.id);
+  const to = citySearchEnd(pair.to.id);
+  if (!from || !to || from.cityId === to.cityId) {
     return null;
   }
   return { from, to };
@@ -35,7 +34,7 @@ function pairCache(): Map<string, { at: number; trips: Promise<Trip[]> }> {
   return scope.__drumBunPairCache;
 }
 
-async function searchWeek(from: StopId, to: StopId, today: string): Promise<Trip[]> {
+async function searchWeek(from: SearchEnd, to: SearchEnd, today: string): Promise<Trip[]> {
   const dates = Array.from({ length: SAMPLE_WINDOW_DAYS }, (_, index) => addDays(today, index));
   const first = await searchDepartures(from, to, dates[0], today);
   const rest = await Promise.all(
@@ -46,15 +45,18 @@ async function searchWeek(from: StopId, to: StopId, today: string): Promise<Trip
 
 /** Upcoming SAMPLE and approved departures, via the same search the trip list uses. */
 export const loadPairDepartures = cache(
-  async (from: StopId, to: StopId, today = todayInBucharest()): Promise<Trip[]> => {
+  async (from: SearchEnd, to: SearchEnd, today = todayInBucharest()): Promise<Trip[]> => {
     const map = pairCache();
-    const key = `${from}|${to}|${today}`;
+    const key = `${from.cityId}|${to.cityId}|${today}`;
     const now = Date.now();
     const hit = map.get(key);
     if (hit && now - hit.at < PAIR_CACHE_MS) {
       return hit.trips;
     }
-    const trips = searchWeek(from, to, today);
+    const trips = servedPairKey(from.cityId, to.cityId, today).then((served) =>
+      // Unserved pairs skip the 7 searches: one cached window query decides, so crawlers cannot load the DB per slug.
+      served ? searchWeek(from, to, today) : [],
+    );
     if (map.size >= PAIR_CACHE_MAX) {
       map.clear();
     }
@@ -67,6 +69,66 @@ export const loadPairDepartures = cache(
     return trips;
   },
 );
+
+type ServedCache = { at: number; pairs: RoutePair[] };
+
+async function servedPairKey(fromId: string, toId: string, today: string): Promise<boolean> {
+  const pairs = await listServedPairs(today);
+  return pairs.some((pair) => pair.from.id === fromId && pair.to.id === toId);
+}
+
+function servedCache(): Map<string, ServedCache> {
+  const scope = globalThis as typeof globalThis & { __drumBunServedPairs?: Map<string, ServedCache> };
+  scope.__drumBunServedPairs ??= new Map();
+  return scope.__drumBunServedPairs;
+}
+
+/**
+ * Pairs with a public departure in the next 7 days.
+ * Uses the same itinerary rules as search, and does not extend the horizon.
+ */
+export async function listServedPairs(today = todayInBucharest()): Promise<RoutePair[]> {
+  const map = servedCache();
+  const hit = map.get(today);
+  if (hit && Date.now() - hit.at < PAIR_CACHE_MS) {
+    return hit.pairs;
+  }
+  const trips = await listPublicTripsInWindow(today);
+  const seen = new Set<string>();
+  const pairs: RoutePair[] = [];
+  for (const trip of trips) {
+    const cities: string[] = [];
+    for (const stop of shownStops(trip)) {
+      if (!isCityId(stop.cityId)) {
+        continue;
+      }
+      if (cities[cities.length - 1] !== stop.cityId) {
+        cities.push(stop.cityId);
+      }
+    }
+    for (let origin = 0; origin < cities.length; origin += 1) {
+      for (let destination = origin + 1; destination < cities.length; destination += 1) {
+        const fromId = cities[origin];
+        const toId = cities[destination];
+        if (!fromId || !toId) {
+          continue;
+        }
+        const pair = pairByIds(fromId, toId);
+        if (!pair || seen.has(pair.slug)) {
+          continue;
+        }
+        seen.add(pair.slug);
+        pairs.push(pair);
+      }
+    }
+  }
+  pairs.sort(
+    (left, right) =>
+      left.from.name.localeCompare(right.from.name, "ro") || left.to.name.localeCompare(right.to.name, "ro"),
+  );
+  map.set(today, { at: Date.now(), pairs });
+  return pairs;
+}
 
 export function groupDepartures(trips: readonly Trip[]): DepartureDay[] {
   const days: DepartureDay[] = [];

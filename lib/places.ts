@@ -1,10 +1,10 @@
-import { CITIES, type CityId } from "@/lib/corridor";
-
 /**
- * Places a route page can name. The 41 county seats, București, Ciorani, and Sinaia.
- * Slugs are the Romanian name without diacritics. Coordinates are approximate city centers.
- * cityId is set only for the corridor Drum Bun serves today.
+ * Every place a rider or driver can name. The 41 county seats, București, Ciorani, and Sinaia.
+ * The place id is the city id. Slugs are the Romanian name without diacritics.
+ * Coordinates are approximate centers.
  */
+import { isInRomania } from "@/lib/romania";
+
 export type Place = {
   id: string;
   name: string;
@@ -12,7 +12,6 @@ export type Place = {
   county: string;
   latitude: number;
   longitude: number;
-  cityId: CityId | null;
 };
 
 export type RoutePair = {
@@ -35,69 +34,81 @@ export const LARGEST_PLACE_IDS = [
   "ploiesti",
 ] as const;
 
-const SERVED_ROUTE_SLUGS = [
-  "bucuresti-ploiesti",
-  "ploiesti-bucuresti",
-  "bucuresti-sinaia",
-  "sinaia-bucuresti",
-  "ploiesti-sinaia",
-  "sinaia-ploiesti",
-] as const;
-
 export const PLACES: readonly Place[] = [
-  { id: "alba-iulia", name: "Alba Iulia", slug: "alba-iulia", county: "Alba", latitude: 46.0733, longitude: 23.5805, cityId: null },
-  { id: "alexandria", name: "Alexandria", slug: "alexandria", county: "Teleorman", latitude: 43.9758, longitude: 25.329, cityId: null },
-  { id: "arad", name: "Arad", slug: "arad", county: "Arad", latitude: 46.1866, longitude: 21.3123, cityId: null },
-  { id: "bacau", name: "Bacău", slug: "bacau", county: "Bacău", latitude: 46.5671, longitude: 26.9146, cityId: null },
-  { id: "baia-mare", name: "Baia Mare", slug: "baia-mare", county: "Maramureș", latitude: 47.6567, longitude: 23.5683, cityId: null },
-  { id: "bistrita", name: "Bistrița", slug: "bistrita", county: "Bistrița-Năsăud", latitude: 47.1393, longitude: 24.4891, cityId: null },
-  { id: "botosani", name: "Botoșani", slug: "botosani", county: "Botoșani", latitude: 47.7484, longitude: 26.6694, cityId: null },
-  { id: "brasov", name: "Brașov", slug: "brasov", county: "Brașov", latitude: 45.6579, longitude: 25.6012, cityId: null },
-  { id: "braila", name: "Brăila", slug: "braila", county: "Brăila", latitude: 45.2692, longitude: 27.9575, cityId: null },
-  { id: "bucharest", name: "București", slug: "bucuresti", county: "București", latitude: 44.4268, longitude: 26.1025, cityId: "bucharest" },
-  { id: "buftea", name: "Buftea", slug: "buftea", county: "Ilfov", latitude: 44.5625, longitude: 25.9494, cityId: null },
-  { id: "buzau", name: "Buzău", slug: "buzau", county: "Buzău", latitude: 45.15, longitude: 26.8333, cityId: null },
-  { id: "calarasi", name: "Călărași", slug: "calarasi", county: "Călărași", latitude: 44.2028, longitude: 27.33, cityId: null },
-  { id: "ciorani", name: "Ciorani", slug: "ciorani", county: "Prahova", latitude: 44.8333, longitude: 26.4, cityId: null },
-  { id: "cluj-napoca", name: "Cluj-Napoca", slug: "cluj-napoca", county: "Cluj", latitude: 46.7712, longitude: 23.6236, cityId: null },
-  { id: "constanta", name: "Constanța", slug: "constanta", county: "Constanța", latitude: 44.1598, longitude: 28.6348, cityId: null },
-  { id: "craiova", name: "Craiova", slug: "craiova", county: "Dolj", latitude: 44.319, longitude: 23.7965, cityId: null },
-  { id: "deva", name: "Deva", slug: "deva", county: "Hunedoara", latitude: 45.8781, longitude: 22.912, cityId: null },
-  { id: "drobeta-turnu-severin", name: "Drobeta-Turnu Severin", slug: "drobeta-turnu-severin", county: "Mehedinți", latitude: 44.6369, longitude: 22.6597, cityId: null },
-  { id: "focsani", name: "Focșani", slug: "focsani", county: "Vrancea", latitude: 45.6967, longitude: 27.1844, cityId: null },
-  { id: "galati", name: "Galați", slug: "galati", county: "Galați", latitude: 45.4353, longitude: 28.008, cityId: null },
-  { id: "giurgiu", name: "Giurgiu", slug: "giurgiu", county: "Giurgiu", latitude: 43.9037, longitude: 25.9699, cityId: null },
-  { id: "iasi", name: "Iași", slug: "iasi", county: "Iași", latitude: 47.1585, longitude: 27.6014, cityId: null },
-  { id: "miercurea-ciuc", name: "Miercurea Ciuc", slug: "miercurea-ciuc", county: "Harghita", latitude: 46.361, longitude: 25.803, cityId: null },
-  { id: "oradea", name: "Oradea", slug: "oradea", county: "Bihor", latitude: 47.0465, longitude: 21.9189, cityId: null },
-  { id: "piatra-neamt", name: "Piatra Neamț", slug: "piatra-neamt", county: "Neamț", latitude: 46.9276, longitude: 26.3705, cityId: null },
-  { id: "pitesti", name: "Pitești", slug: "pitesti", county: "Argeș", latitude: 44.8565, longitude: 24.8692, cityId: null },
-  { id: "ploiesti", name: "Ploiești", slug: "ploiesti", county: "Prahova", latitude: 44.9413, longitude: 26.0225, cityId: "ploiesti" },
-  { id: "ramnicu-valcea", name: "Râmnicu Vâlcea", slug: "ramnicu-valcea", county: "Vâlcea", latitude: 45.1042, longitude: 24.375, cityId: null },
-  { id: "resita", name: "Reșița", slug: "resita", county: "Caraș-Severin", latitude: 45.3009, longitude: 21.889, cityId: null },
-  { id: "satu-mare", name: "Satu Mare", slug: "satu-mare", county: "Satu Mare", latitude: 47.792, longitude: 22.8749, cityId: null },
-  { id: "sfantu-gheorghe", name: "Sfântu Gheorghe", slug: "sfantu-gheorghe", county: "Covasna", latitude: 45.8661, longitude: 25.7936, cityId: null },
-  { id: "sibiu", name: "Sibiu", slug: "sibiu", county: "Sibiu", latitude: 45.7983, longitude: 24.1256, cityId: null },
-  { id: "sinaia", name: "Sinaia", slug: "sinaia", county: "Prahova", latitude: 45.3493, longitude: 25.5514, cityId: "sinaia" },
-  { id: "slatina", name: "Slatina", slug: "slatina", county: "Olt", latitude: 44.4297, longitude: 24.3636, cityId: null },
-  { id: "slobozia", name: "Slobozia", slug: "slobozia", county: "Ialomița", latitude: 44.5639, longitude: 27.3663, cityId: null },
-  { id: "suceava", name: "Suceava", slug: "suceava", county: "Suceava", latitude: 47.6514, longitude: 26.2556, cityId: null },
-  { id: "targoviste", name: "Târgoviște", slug: "targoviste", county: "Dâmbovița", latitude: 44.9244, longitude: 25.4572, cityId: null },
-  { id: "targu-jiu", name: "Târgu Jiu", slug: "targu-jiu", county: "Gorj", latitude: 45.0349, longitude: 23.2747, cityId: null },
-  { id: "targu-mures", name: "Târgu Mureș", slug: "targu-mures", county: "Mureș", latitude: 46.5425, longitude: 24.5574, cityId: null },
-  { id: "timisoara", name: "Timișoara", slug: "timisoara", county: "Timiș", latitude: 45.7489, longitude: 21.2087, cityId: null },
-  { id: "tulcea", name: "Tulcea", slug: "tulcea", county: "Tulcea", latitude: 45.1786, longitude: 28.8056, cityId: null },
-  { id: "vaslui", name: "Vaslui", slug: "vaslui", county: "Vaslui", latitude: 46.6403, longitude: 27.7271, cityId: null },
-  { id: "zalau", name: "Zalău", slug: "zalau", county: "Sălaj", latitude: 47.1914, longitude: 23.0572, cityId: null },
+  { id: "alba-iulia", name: "Alba Iulia", slug: "alba-iulia", county: "Alba", latitude: 46.0733, longitude: 23.5805 },
+  { id: "alexandria", name: "Alexandria", slug: "alexandria", county: "Teleorman", latitude: 43.9758, longitude: 25.329 },
+  { id: "arad", name: "Arad", slug: "arad", county: "Arad", latitude: 46.1866, longitude: 21.3123 },
+  { id: "bacau", name: "Bacău", slug: "bacau", county: "Bacău", latitude: 46.5671, longitude: 26.9146 },
+  { id: "baia-mare", name: "Baia Mare", slug: "baia-mare", county: "Maramureș", latitude: 47.6567, longitude: 23.5683 },
+  { id: "bistrita", name: "Bistrița", slug: "bistrita", county: "Bistrița-Năsăud", latitude: 47.1393, longitude: 24.4891 },
+  { id: "botosani", name: "Botoșani", slug: "botosani", county: "Botoșani", latitude: 47.7484, longitude: 26.6694 },
+  { id: "brasov", name: "Brașov", slug: "brasov", county: "Brașov", latitude: 45.6579, longitude: 25.6012 },
+  { id: "braila", name: "Brăila", slug: "braila", county: "Brăila", latitude: 45.2692, longitude: 27.9575 },
+  { id: "bucharest", name: "București", slug: "bucuresti", county: "București", latitude: 44.4268, longitude: 26.1025 },
+  { id: "buftea", name: "Buftea", slug: "buftea", county: "Ilfov", latitude: 44.5625, longitude: 25.9494 },
+  { id: "buzau", name: "Buzău", slug: "buzau", county: "Buzău", latitude: 45.15, longitude: 26.8333 },
+  { id: "calarasi", name: "Călărași", slug: "calarasi", county: "Călărași", latitude: 44.2028, longitude: 27.33 },
+  { id: "ciorani", name: "Ciorani", slug: "ciorani", county: "Prahova", latitude: 44.8333, longitude: 26.4 },
+  { id: "cluj-napoca", name: "Cluj-Napoca", slug: "cluj-napoca", county: "Cluj", latitude: 46.7712, longitude: 23.6236 },
+  { id: "constanta", name: "Constanța", slug: "constanta", county: "Constanța", latitude: 44.1598, longitude: 28.6348 },
+  { id: "craiova", name: "Craiova", slug: "craiova", county: "Dolj", latitude: 44.319, longitude: 23.7965 },
+  { id: "deva", name: "Deva", slug: "deva", county: "Hunedoara", latitude: 45.8781, longitude: 22.912 },
+  { id: "drobeta-turnu-severin", name: "Drobeta-Turnu Severin", slug: "drobeta-turnu-severin", county: "Mehedinți", latitude: 44.6369, longitude: 22.6597 },
+  { id: "focsani", name: "Focșani", slug: "focsani", county: "Vrancea", latitude: 45.6967, longitude: 27.1844 },
+  { id: "galati", name: "Galați", slug: "galati", county: "Galați", latitude: 45.4353, longitude: 28.008 },
+  { id: "giurgiu", name: "Giurgiu", slug: "giurgiu", county: "Giurgiu", latitude: 43.9037, longitude: 25.9699 },
+  { id: "iasi", name: "Iași", slug: "iasi", county: "Iași", latitude: 47.1585, longitude: 27.6014 },
+  { id: "miercurea-ciuc", name: "Miercurea Ciuc", slug: "miercurea-ciuc", county: "Harghita", latitude: 46.361, longitude: 25.803 },
+  { id: "oradea", name: "Oradea", slug: "oradea", county: "Bihor", latitude: 47.0465, longitude: 21.9189 },
+  { id: "piatra-neamt", name: "Piatra Neamț", slug: "piatra-neamt", county: "Neamț", latitude: 46.9276, longitude: 26.3705 },
+  { id: "pitesti", name: "Pitești", slug: "pitesti", county: "Argeș", latitude: 44.8565, longitude: 24.8692 },
+  { id: "ploiesti", name: "Ploiești", slug: "ploiesti", county: "Prahova", latitude: 44.9413, longitude: 26.0225 },
+  { id: "ramnicu-valcea", name: "Râmnicu Vâlcea", slug: "ramnicu-valcea", county: "Vâlcea", latitude: 45.1042, longitude: 24.375 },
+  { id: "resita", name: "Reșița", slug: "resita", county: "Caraș-Severin", latitude: 45.3009, longitude: 21.889 },
+  { id: "satu-mare", name: "Satu Mare", slug: "satu-mare", county: "Satu Mare", latitude: 47.792, longitude: 22.8749 },
+  { id: "sfantu-gheorghe", name: "Sfântu Gheorghe", slug: "sfantu-gheorghe", county: "Covasna", latitude: 45.8661, longitude: 25.7936 },
+  { id: "sibiu", name: "Sibiu", slug: "sibiu", county: "Sibiu", latitude: 45.7983, longitude: 24.1256 },
+  { id: "sinaia", name: "Sinaia", slug: "sinaia", county: "Prahova", latitude: 45.3493, longitude: 25.5514 },
+  { id: "slatina", name: "Slatina", slug: "slatina", county: "Olt", latitude: 44.4297, longitude: 24.3636 },
+  { id: "slobozia", name: "Slobozia", slug: "slobozia", county: "Ialomița", latitude: 44.5639, longitude: 27.3663 },
+  { id: "suceava", name: "Suceava", slug: "suceava", county: "Suceava", latitude: 47.6514, longitude: 26.2556 },
+  { id: "targoviste", name: "Târgoviște", slug: "targoviste", county: "Dâmbovița", latitude: 44.9244, longitude: 25.4572 },
+  { id: "targu-jiu", name: "Târgu Jiu", slug: "targu-jiu", county: "Gorj", latitude: 45.0349, longitude: 23.2747 },
+  { id: "targu-mures", name: "Târgu Mureș", slug: "targu-mures", county: "Mureș", latitude: 46.5425, longitude: 24.5574 },
+  { id: "timisoara", name: "Timișoara", slug: "timisoara", county: "Timiș", latitude: 45.7489, longitude: 21.2087 },
+  { id: "tulcea", name: "Tulcea", slug: "tulcea", county: "Tulcea", latitude: 45.1786, longitude: 28.8056 },
+  { id: "vaslui", name: "Vaslui", slug: "vaslui", county: "Vaslui", latitude: 46.6403, longitude: 27.7271 },
+  { id: "zalau", name: "Zalău", slug: "zalau", county: "Sălaj", latitude: 47.1914, longitude: 23.0572 },
 ];
+
+/** A place id from the list above. Validated with isCityId. */
+export type CityId = string;
 
 const PLACE_BY_ID = new Map(PLACES.map((place) => [place.id, place]));
 const PLACE_BY_SLUG = new Map(PLACES.map((place) => [place.slug, place]));
 
 const EXTRA_PLACE_IDS = new Set(["bucharest", "ciorani", "sinaia"]);
 
+const FIRST_ROUTE_PLACES = [
+  { id: "bucharest", name: "București" },
+  { id: "ploiesti", name: "Ploiești" },
+  { id: "sinaia", name: "Sinaia" },
+] as const;
+
 export function placeById(id: string): Place | undefined {
   return PLACE_BY_ID.get(id);
+}
+
+export function isCityId(value: string): boolean {
+  return PLACE_BY_ID.has(value);
+}
+
+export function cityName(id: CityId): string {
+  const place = PLACE_BY_ID.get(id);
+  if (!place) {
+    throw new Error(`Unknown city: ${id}`);
+  }
+  return place.name;
 }
 
 export function romanianSlug(name: string): string {
@@ -143,22 +154,8 @@ export function reversePair(pair: RoutePair): RoutePair {
   return makePair(pair.to, pair.from);
 }
 
-export function pairIsServed(pair: RoutePair): boolean {
-  return pair.from.cityId !== null && pair.to.cityId !== null;
-}
-
-export function servedPairs(): RoutePair[] {
-  return SERVED_ROUTE_SLUGS.map((slug) => {
-    const pair = parseRouteSlug(slug);
-    if (!pair || !pairIsServed(pair)) {
-      throw new Error(`Served route ${slug} is missing from the place list.`);
-    }
-    return pair;
-  });
-}
-
-/** Directed pairs among the 10 largest cities, served corridor pairs left out. */
-export function popularUnservedPairs(): RoutePair[] {
+/** Directed pairs among the 10 largest cities, minus any slug already served. */
+export function popularPairs(servedSlugs: ReadonlySet<string>): RoutePair[] {
   const largest = LARGEST_PLACE_IDS.map((id) => {
     const place = PLACE_BY_ID.get(id);
     if (!place) {
@@ -166,7 +163,6 @@ export function popularUnservedPairs(): RoutePair[] {
     }
     return place;
   });
-  const served = new Set(servedPairs().map((pair) => pair.slug));
   const pairs: RoutePair[] = [];
   for (const from of largest) {
     for (const to of largest) {
@@ -174,7 +170,7 @@ export function popularUnservedPairs(): RoutePair[] {
         continue;
       }
       const pair = makePair(from, to);
-      if (!served.has(pair.slug)) {
+      if (!servedSlugs.has(pair.slug)) {
         pairs.push(pair);
       }
     }
@@ -182,12 +178,9 @@ export function popularUnservedPairs(): RoutePair[] {
   return pairs;
 }
 
-/** Home, search, driver signup, the route index, served pairs, and pairs among the 10 largest cities. */
-export function sitemapPaths(): string[] {
+/** Home, search, driver signup, the route index, and pairs among the 10 largest cities. */
+export function staticSitemapPaths(): string[] {
   const paths = new Set<string>(["/", "/trips", "/devino-sofer", "/rute"]);
-  for (const pair of servedPairs()) {
-    paths.add(`/rute/${pair.slug}`);
-  }
   for (const id of LARGEST_PLACE_IDS) {
     for (const other of LARGEST_PLACE_IDS) {
       if (id === other) {
@@ -222,7 +215,7 @@ function assertPlaces(): void {
     if (place.slug !== romanianSlug(place.name)) {
       throw new Error(`Slug for ${place.name} should be ${romanianSlug(place.name)}.`);
     }
-    if (place.latitude < 43 || place.latitude > 49 || place.longitude < 20 || place.longitude > 30) {
+    if (!isInRomania(place.latitude, place.longitude)) {
       throw new Error(`Coordinates for ${place.name} are outside Romania.`);
     }
     if (!EXTRA_PLACE_IDS.has(place.id)) {
@@ -238,28 +231,22 @@ function assertPlaces(): void {
   if (PLACES.filter((place) => place.county === "Prahova").length !== 3) {
     throw new Error("Prahova should list Ploiești, Ciorani, and Sinaia.");
   }
-  for (const city of CITIES) {
-    const place = PLACES.find((item) => item.cityId === city.id);
+  for (const city of FIRST_ROUTE_PLACES) {
+    const place = PLACE_BY_ID.get(city.id);
     if (!place || place.name !== city.name) {
-      throw new Error(`Corridor city ${city.id} does not match the place list.`);
+      throw new Error(`Place ${city.id} does not match ${city.name}.`);
     }
   }
   const slugList = [...slugs];
-  for (let i = 0; i < slugList.length; i += 1) {
-    for (let j = 0; j < slugList.length; j += 1) {
-      if (i !== j && slugList[j].startsWith(`${slugList[i]}-`)) {
-        throw new Error(`Place slug ${slugList[i]} is a prefix of ${slugList[j]}.`);
+  for (let index = 0; index < slugList.length; index += 1) {
+    for (let other = 0; other < slugList.length; other += 1) {
+      if (index !== other && slugList[other].startsWith(`${slugList[index]}-`)) {
+        throw new Error(`Place slug ${slugList[index]} is a prefix of ${slugList[other]}.`);
       }
     }
   }
-  if (servedPairs().length !== 6) {
-    throw new Error("Expected 6 served corridor pairs.");
-  }
-  if (popularUnservedPairs().length !== 88) {
-    throw new Error("Expected 88 popular unserved pairs.");
-  }
-  if (sitemapPaths().filter((path) => path.startsWith("/rute/")).length !== 94) {
-    throw new Error("Expected 94 route URLs in the sitemap.");
+  if (staticSitemapPaths().filter((path) => path.startsWith("/rute/")).length !== 90) {
+    throw new Error("Expected 90 largest-city route URLs in the static sitemap.");
   }
 }
 

@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   );
   if (!card) {
     return cardResponse(
-      <BrandShareCard headline="Curse" lede="București · Ploiești · Sinaia" />,
+      <BrandShareCard headline="Curse" lede="România · primele rute: București, Ploiești, Sinaia" />,
     );
   }
   return cardResponse(

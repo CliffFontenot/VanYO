@@ -1,9 +1,11 @@
 import { randomInt } from "node:crypto";
-import { OPERATOR_LABEL, STOPS, corridorDurationMinutes, resolveStopId, type StopId } from "@/lib/catalog-shared";
+import { OPERATOR_LABEL, cityOfStop, endpointStopId, isRealisticDuration, type StopId } from "@/lib/catalog-shared";
+import { ensureCityStop } from "@/lib/city-stop";
 import { isCityId, type CityId } from "@/lib/corridor";
+import { plannedDurationMinutes } from "@/lib/drive-time";
 import { query, transaction, type Sql, type Tx } from "@/lib/db";
 import { isDriverId } from "@/lib/drive-pin";
-import { clockAfter, clockInBucharest, todayInBucharest } from "@/lib/format";
+import { clockAfter, clockInBucharest, minutesBetween, todayInBucharest } from "@/lib/format";
 import {
   CODE_ATTEMPTS_ERROR,
   CODE_EXPIRED_ERROR,
@@ -11,7 +13,7 @@ import {
   CODE_SHAPE_ERROR,
   CODE_WRONG_ERROR,
   IP_LIMIT_ERROR,
-  OUTSIDE_CORRIDOR_ERROR,
+
   PHONE_ERROR,
   PHONE_LIMIT_ERROR,
   datesForWeekdays,
@@ -23,7 +25,7 @@ import {
 import { logOnboardingCode, onboardingCodeMatches, randomOnboardingCode, sealOnboardingCode } from "@/lib/onboarding-code";
 import { normalizeRomanianPhone } from "@/lib/phone-ro";
 import { roundCoordinate } from "@/lib/phone-position";
-import { cityForPin } from "@/lib/stop-place";
+import { OUTSIDE_ROMANIA_ERROR, pinPlace } from "@/lib/stop-place";
 import { cleanStopName, findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
 
 const REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -84,6 +86,8 @@ type ResolvedStop = {
   id: string;
   name: string;
   cityId: CityId;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 type CodeRow = {
@@ -242,13 +246,17 @@ export async function previewNewStop(input: {
   }
   const latitude = roundCoordinate(input.latitude);
   const longitude = roundCoordinate(input.longitude);
+  const placed = pinPlace(latitude, longitude);
+  if (!placed.ok && placed.error === OUTSIDE_ROMANIA_ERROR) {
+    return { ok: false, error: placed.error };
+  }
   const stops = await query((sql) => loadNamedPins(sql));
   const same = findSameStop(stops, { nameKey: normalizeStopName(name), latitude, longitude });
   if (same) {
     return { ok: true, stop: { kind: "existing", id: same.id, name: same.name } };
   }
-  if (!cityForPin(latitude, longitude)) {
-    return { ok: false, error: OUTSIDE_CORRIDOR_ERROR };
+  if (!placed.ok) {
+    return { ok: false, error: placed.error };
   }
   return { ok: true, stop: { kind: "new", name, latitude, longitude } };
 }
@@ -717,12 +725,21 @@ async function prepareDeparture(
   if (!fromCity || !toCity || fromCity === toCity) {
     return { ok: false, error: "Prima și ultima oprire trebuie să fie în orașe diferite." };
   }
-  const fromStopId = resolveStopId(fromCity);
-  const toStopId = resolveStopId(toCity);
+  const fromStopId = endpointStopId(fromCity);
+  const toStopId = endpointStopId(toCity);
   if (!fromStopId || !toStopId) {
-    return { ok: false, error: OUTSIDE_CORRIDOR_ERROR };
+    return { ok: false, error: "Alege un oraș din România." };
   }
-  const minutes = corridorDurationMinutes(fromStopId, toStopId);
+  await ensureCityStop(tx, fromCity);
+  await ensureCityStop(tx, toCity);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const minutes = await plannedDurationMinutes(
+    fromStopId,
+    toStopId,
+    coordinate(first),
+    coordinate(last),
+  );
   const arrivesAt = minutes ? clockAfter(draft.departsAt, minutes) : null;
   if (!arrivesAt) {
     return {
@@ -749,6 +766,13 @@ async function prepareDeparture(
   };
 }
 
+function coordinate(stop: ResolvedStop | undefined): { latitude: number; longitude: number } | null {
+  if (!stop || stop.latitude === null || stop.longitude === null) {
+    return null;
+  }
+  return { latitude: stop.latitude, longitude: stop.longitude };
+}
+
 async function resolveStops(
   tx: Tx,
   drafts: readonly StopDraft[],
@@ -764,25 +788,41 @@ async function resolveStops(
       if (!row || !isCityId(row.city_id)) {
         return { ok: false, error: "O oprire aleasă nu mai există." };
       }
-      resolved.push({ id: row.id, name: row.name, cityId: row.city_id });
+      resolved.push({
+        id: row.id,
+        name: row.name,
+        cityId: row.city_id,
+        latitude: row.latitude,
+        longitude: row.longitude,
+      });
       continue;
     }
     const latitude = roundCoordinate(draft.latitude);
     const longitude = roundCoordinate(draft.longitude);
     const nameKey = normalizeStopName(draft.name);
+    const placed = pinPlace(latitude, longitude);
+    if (!placed.ok && placed.error === OUTSIDE_ROMANIA_ERROR) {
+      return { ok: false, error: placed.error };
+    }
     const same = findSameStop(known, { nameKey, latitude, longitude });
     if (same) {
       const row = await stopById(tx, same.id);
       if (!row || !isCityId(row.city_id)) {
         return { ok: false, error: "O oprire aleasă nu mai există." };
       }
-      resolved.push({ id: row.id, name: row.name, cityId: row.city_id });
+      resolved.push({
+        id: row.id,
+        name: row.name,
+        cityId: row.city_id,
+        latitude: row.latitude,
+        longitude: row.longitude,
+      });
       continue;
     }
-    const cityId = cityForPin(latitude, longitude);
-    if (!cityId) {
-      return { ok: false, error: OUTSIDE_CORRIDOR_ERROR };
+    if (!placed.ok) {
+      return { ok: false, error: placed.error };
     }
+    const cityId = placed.cityId;
     const id = `stop-${crypto.randomUUID()}`;
     await tx`
       INSERT INTO stops (id, city_id, name, label, latitude, longitude, name_key)
@@ -791,7 +831,7 @@ async function resolveStops(
       )
     `;
     known.push({ id, name: draft.name, nameKey, latitude, longitude });
-    resolved.push({ id, name: draft.name, cityId });
+    resolved.push({ id, name: draft.name, cityId, latitude, longitude });
   }
   if (resolved.length < 2) {
     return { ok: false, error: "Adaugă cel puțin două opriri, în ordine." };
@@ -933,6 +973,11 @@ type HorizonRow = {
   seats: number | null;
   operator_id: string | null;
   taken_dates: string[] | null;
+  known_arrives: string | null;
+  origin_lat: number | null;
+  origin_lng: number | null;
+  dest_lat: number | null;
+  dest_lng: number | null;
 };
 
 const HORIZON_RECHECK_MS = 5 * 60 * 1000;
@@ -947,8 +992,8 @@ function horizonThrottle(): Map<string, number> {
 
 /** Fill an approved direction out to 21 days when a rider searches and the series is short. */
 export async function extendShortDepartures(from: StopId, to: StopId, today: string): Promise<void> {
-  const fromCity = STOPS.find((stop) => stop.id === from)?.cityId;
-  const toCity = STOPS.find((stop) => stop.id === to)?.cityId;
+  const fromCity = cityOfStop(from);
+  const toCity = cityOfStop(to);
   if (!fromCity || !toCity || fromCity === toCity) {
     return;
   }
@@ -991,12 +1036,25 @@ export async function extendShortDepartures(from: StopId, to: StopId, today: str
                 AND t.departs_at = d.departs_at
               )
             )
-        ) AS taken_dates
+        ) AS taken_dates,
+        (
+          SELECT t.arrives_at
+          FROM trips t
+          WHERE t.departure_id = d.id
+            AND t.departs_at = d.departs_at
+            AND t.arrives_at IS NOT NULL
+          ORDER BY t.service_date DESC
+          LIMIT 1
+        ) AS known_arrives,
+        origin.latitude AS origin_lat,
+        origin.longitude AS origin_lng,
+        dest.latitude AS dest_lat,
+        dest.longitude AS dest_lng
       FROM driver_departures d
       JOIN driver_routes r ON r.id = d.route_id AND r.status = 'approved'
       JOIN drivers dv ON dv.id = r.driver_id
       JOIN LATERAL (
-        SELECT s.city_id
+        SELECT s.city_id, s.latitude, s.longitude
         FROM driver_departure_stops ds
         JOIN stops s ON s.id = ds.stop_id
         WHERE ds.departure_id = d.id
@@ -1004,7 +1062,7 @@ export async function extendShortDepartures(from: StopId, to: StopId, today: str
         LIMIT 1
       ) origin ON true
       JOIN LATERAL (
-        SELECT s.city_id
+        SELECT s.city_id, s.latitude, s.longitude
         FROM driver_departure_stops ds
         JOIN stops s ON s.id = ds.stop_id
         WHERE ds.departure_id = d.id
@@ -1025,8 +1083,7 @@ export async function extendShortDepartures(from: StopId, to: StopId, today: str
       ) {
         continue;
       }
-      const minutes = corridorDurationMinutes(from, to);
-      const arrivesAt = minutes ? clockAfter(row.departs_at, minutes) : null;
+      const arrivesAt = await arrivalForHorizon(row, from, to);
       if (!arrivesAt) {
         continue;
       }
@@ -1059,8 +1116,42 @@ export async function extendShortDepartures(from: StopId, to: StopId, today: str
         taken.add(date);
       }
     }
-    await insertTrips(tx, rowsToAdd);
+    if (rowsToAdd.length > 0) {
+      await ensureCityStop(tx, fromCity);
+      await ensureCityStop(tx, toCity);
+      await insertTrips(tx, rowsToAdd);
+    }
   });
+}
+
+async function arrivalForHorizon(row: HorizonRow, from: StopId, to: StopId): Promise<string | null> {
+  if (typeof row.known_arrives === "string") {
+    try {
+      const copied = minutesBetween(row.departs_at, row.known_arrives);
+      if (isRealisticDuration(from, to, copied)) {
+        return row.known_arrives;
+      }
+    } catch {
+      // A copied clock that does not parse falls through to the planned duration.
+    }
+  }
+  const minutes = await plannedDurationMinutes(
+    from,
+    to,
+    finitePin(row.origin_lat, row.origin_lng),
+    finitePin(row.dest_lat, row.dest_lng),
+  );
+  return minutes ? clockAfter(row.departs_at, minutes) : null;
+}
+
+function finitePin(latitude: number | null, longitude: number | null): { latitude: number; longitude: number } | null {
+  if (typeof latitude !== "number" || typeof longitude !== "number") {
+    return null;
+  }
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+  return { latitude, longitude };
 }
 
 function takenDateSet(value: string[] | string | null): Set<string> {

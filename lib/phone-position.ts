@@ -145,13 +145,62 @@ export function openStreetMapEmbedBounds(latitude: number, longitude: number): M
   };
 }
 
+/** Romania, used when a map has no route, stop, or pin yet. */
+export const ROMANIA_MAP_BOUNDS: MapBounds = {
+  south: 43.6,
+  west: 20.2,
+  north: 48.3,
+  east: 29.8,
+};
+
 export function openStreetMapEmbedUrl(latitude: number, longitude: number): string {
   const bounds = openStreetMapEmbedBounds(latitude, longitude);
-  const lat = roundCoordinate(latitude);
-  const lon = roundCoordinate(longitude);
+  return openStreetMapBoundsUrl(bounds, { latitude, longitude });
+}
+
+/** Embed a box. A marker is drawn only when a pin or a live fix exists. */
+export function openStreetMapBoundsUrl(
+  bounds: MapBounds,
+  marker?: { latitude: number; longitude: number } | null,
+): string {
   const bbox = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(",");
-  const marker = `${lat.toFixed(6)},${lon.toFixed(6)}`;
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${marker}`;
+  const markerQuery = marker
+    ? `&marker=${roundCoordinate(marker.latitude).toFixed(6)},${roundCoordinate(marker.longitude).toFixed(6)}`
+    : "";
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik${markerQuery}`;
+}
+
+/** Box around several points, with a small pad so a two-stop route is not a single pixel. */
+export function boundsAround(
+  points: readonly { latitude: number; longitude: number }[],
+  padDegrees = 0.12,
+): MapBounds {
+  let south = 90;
+  let north = -90;
+  let west = 180;
+  let east = -180;
+  for (const point of points) {
+    south = Math.min(south, point.latitude);
+    north = Math.max(north, point.latitude);
+    west = Math.min(west, point.longitude);
+    east = Math.max(east, point.longitude);
+  }
+  if (north - south < 0.08) {
+    const mid = (north + south) / 2;
+    south = mid - 0.04;
+    north = mid + 0.04;
+  }
+  if (east - west < 0.08) {
+    const mid = (east + west) / 2;
+    west = mid - 0.04;
+    east = mid + 0.04;
+  }
+  return {
+    south: south - padDegrees,
+    north: north + padDegrees,
+    west: west - padDegrees,
+    east: east + padDegrees,
+  };
 }
 
 /** Great-circle distance between two fixes, in meters. */

@@ -4,7 +4,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Drum Bun",
     short_name: "Drum Bun",
-    description: "O călătorie bună. Curse între București, Ploiești și Sinaia.",
+    description:
+      "O călătorie bună. Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.",
     id: "/",
     start_url: "/",
     scope: "/",

@@ -7,7 +7,8 @@ import { shareMetadata } from "@/lib/share-metadata";
 
 export const metadata: Metadata = shareMetadata({
   title: "Devino șofer",
-  description: "Devino șofer pe coridorul București, Ploiești și Sinaia.",
+  description:
+    "Devino șofer pe rute din România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.",
 });
 
 export default async function DevinoSoferPage(props: {
@@ -24,7 +25,7 @@ export default async function DevinoSoferPage(props: {
       <p className="text-sm font-semibold tracking-wide text-gold uppercase">Șofer</p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">Devino șofer</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Coridorul București, Ploiești și Sinaia. Ruta intră la căutare după aprobare.
+        Rute din România. Primele rute sunt pe coridorul București – Ploiești – Sinaia. Ruta intră la căutare după aprobare.
       </p>
       {driver?.hasRoutes && driver.name ? (
         <OnboardingDone name={driver.name} driveHref={await nextDriveHrefFor(driver.id)} />

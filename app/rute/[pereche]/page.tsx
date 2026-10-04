@@ -5,12 +5,12 @@ import { SampleBadge } from "@/components/sample-badge";
 import { WaitlistForm } from "@/components/waitlist-form";
 import { absoluteAppUrl } from "@/lib/app-origin";
 import { formatDateRo, formatRon, todayInBucharest } from "@/lib/format";
-import { pairIsServed, parseRouteSlug, reversePair } from "@/lib/places";
+import { parseRouteSlug, reversePair } from "@/lib/places";
 import {
-  corridorStops,
   groupDepartures,
   jsonLdScript,
   loadPairDepartures,
+  pairEnds,
   routeStructuredData,
 } from "@/lib/route-page";
 import { readParam } from "@/lib/search";
@@ -29,8 +29,11 @@ export async function generateMetadata(props: RoutePageProps): Promise<Metadata>
   if (!pair) {
     return { title: "Pagină negăsită" };
   }
+  const today = todayInBucharest();
+  const ends = pairEnds(pair);
+  const trips = ends ? await loadPairDepartures(ends.from, ends.to, today) : [];
   const title = `Microbuz ${pair.from.name} – ${pair.to.name}: orare și prețuri | Drum Bun`;
-  const description = pairIsServed(pair)
+  const description = trips.length > 0
     ? `Orare, stații și prețuri în RON pentru microbuz ${pair.from.name} – ${pair.to.name}.`
     : `Încă nu avem curse pe ruta ${pair.from.name} – ${pair.to.name}. Lasă un telefon sau un e-mail și te anunțăm.`;
   const canonical = await absoluteAppUrl(`/rute/${pair.slug}`);
@@ -57,16 +60,17 @@ export default async function RoutePairPage(props: RoutePageProps) {
     notFound();
   }
   const today = todayInBucharest();
-  const stops = corridorStops(pair);
+  const ends = pairEnds(pair);
   const [trips, originUrl, search] = await Promise.all([
-    stops ? loadPairDepartures(stops.from, stops.to, today) : Promise.resolve([]),
+    ends ? loadPairDepartures(ends.from, ends.to, today) : Promise.resolve([]),
     absoluteAppUrl("/"),
     props.searchParams,
   ]);
   const days = groupDepartures(trips);
   const reverse = reversePair(pair);
   const origin = new URL(originUrl).origin;
-  const notice = stops ? null : noticeCode(readParam(search.anunt));
+  const served = trips.length > 0;
+  const notice = served ? null : noticeCode(readParam(search.anunt));
 
   return (
     <article>
@@ -104,8 +108,8 @@ export default async function RoutePairPage(props: RoutePageProps) {
         </ol>
       </nav>
 
-      {stops && pair.from.cityId && pair.to.cityId ? (
-        <ServedRoute days={days} from={pair.from.cityId} to={pair.to.cityId} today={today} />
+      {served ? (
+        <ServedRoute days={days} from={pair.from.id} to={pair.to.id} today={today} />
       ) : (
         <section>
           <h2 className="mt-6 font-display text-2xl leading-tight text-pine-deep">

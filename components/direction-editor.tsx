@@ -3,16 +3,25 @@
 import { useEffect, useState } from "react";
 import { previewCorridorStop, searchCorridorStops } from "@/app/devino-sofer/actions";
 import { loadDepartureRoads, loadDepartureStations } from "@/lib/osm-client";
+import { PlaceField } from "@/components/place-field";
 import { StopPinMap } from "@/components/stop-pin-map";
-import { CITIES, isCityId, type CityId } from "@/lib/corridor";
+import { isCityId, type CityId } from "@/lib/corridor";
 import { MAX_DEPARTURES, MAX_STOPS, WEEKDAYS, type DirectionDraft, type RouteDraft } from "@/lib/onboarding";
-import { distanceMeters, roundCoordinate } from "@/lib/phone-position";
+import type { PickerChoice } from "@/lib/picker-choice";
+import { boundsAround, distanceMeters, openStreetMapEmbedBounds, ROMANIA_MAP_BOUNDS, roundCoordinate } from "@/lib/phone-position";
+import { cityName, placeById, PLACES } from "@/lib/places";
 import type { RoadChoice, RoadPlace, StationChoice } from "@/lib/osm";
 import { SAME_STOP_METERS, normalizeStopName } from "@/lib/stop-name";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DEFAULT_LATITUDE = 44.4345;
-const DEFAULT_LONGITUDE = 26.0188;
+
+const PLACE_CHOICES: readonly PickerChoice[] = PLACES.map((place) => ({
+  label: place.name,
+  tokens: [place.id, place.slug, place.name],
+  kind: "city",
+  cityId: place.id,
+  stopId: null,
+}));
 
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
@@ -778,10 +787,12 @@ function DepartureCard({
         ) : null}
       </div>
 
-      <CityPicker
-        legend="Oraș de plecare"
+      <CityField
+        key={`start-${departure.startCity ?? "empty"}`}
+        id={`${idPrefix}-start-city`}
+        label="Oraș de plecare"
         selected={departure.startCity}
-        pending={pending}
+        disabled={pending}
         onChoose={(cityId) => chooseCity("start", cityId)}
       />
       <StationPicker
@@ -793,10 +804,12 @@ function DepartureCard({
         selectedName={start?.name ?? null}
         onChoose={(station) => void chooseStation("start", station)}
       />
-      <CityPicker
-        legend="Oraș de sosire"
+      <CityField
+        key={`end-${departure.endCity ?? "empty"}`}
+        id={`${idPrefix}-end-city`}
+        label="Oraș de sosire"
         selected={departure.endCity}
-        pending={pending}
+        disabled={pending}
         onChoose={(cityId) => chooseCity("end", cityId)}
       />
       <StationPicker
@@ -954,8 +967,9 @@ function DepartureCard({
           Alege locul cu harta sau cu locația ta. Nu scrie coordonate.
         </p>
         <StopPinMap
-          latitude={pin?.latitude ?? DEFAULT_LATITUDE}
-          longitude={pin?.longitude ?? DEFAULT_LONGITUDE}
+          latitude={placed && pin ? pin.latitude : null}
+          longitude={placed && pin ? pin.longitude : null}
+          bounds={pinMapBounds(departure.startCity, departure.endCity, placed ? pin : null)}
           onPick={(latitude, longitude) => {
             setPin({ latitude, longitude });
             setPlaced(true);
@@ -1034,35 +1048,68 @@ function DepartureCard({
   );
 }
 
-function CityPicker({
-  legend,
+function CityField({
+  id,
+  label,
   selected,
-  pending,
+  disabled,
   onChoose,
 }: {
-  legend: string;
+  id: string;
+  label: string;
   selected: CityId | null;
-  pending: boolean;
+  disabled: boolean;
   onChoose: (cityId: CityId) => void;
 }) {
+  const [text, setText] = useState(selected ? cityName(selected) : "");
   return (
-    <fieldset className="mt-4" disabled={pending}>
-      <legend className="text-sm font-semibold">{legend}</legend>
-      <div className="mt-2 flex flex-col gap-2">
-        {CITIES.map((city) => (
-          <button
-            key={city.id}
-            type="button"
-            aria-pressed={selected === city.id}
-            onClick={() => onChoose(city.id)}
-            className={choiceClass(selected === city.id)}
-          >
-            {city.name}
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <div className="mt-4">
+      <PlaceField
+        id={id}
+        label={label}
+        choices={PLACE_CHOICES}
+        value={text}
+        disabled={disabled}
+        onChange={(next) => {
+          setText(next);
+          const cityId = cityFromText(next);
+          if (cityId && cityId !== selected) {
+            onChoose(cityId);
+            setText(cityName(cityId));
+          }
+        }}
+      />
+    </div>
   );
+}
+
+function cityFromText(text: string): CityId | null {
+  const trimmed = text.trim();
+  const folded = normalizeStopName(trimmed);
+  const place = PLACES.find(
+    (item) => item.id === trimmed || item.slug === trimmed.toLowerCase() || normalizeStopName(item.name) === folded,
+  );
+  return place && isCityId(place.id) ? place.id : null;
+}
+
+function pinMapBounds(
+  startCity: CityId | null,
+  endCity: CityId | null,
+  pin: { latitude: number; longitude: number } | null,
+) {
+  if (pin) {
+    return openStreetMapEmbedBounds(pin.latitude, pin.longitude);
+  }
+  const points = [startCity, endCity]
+    .map((cityId) => (cityId ? placeById(cityId) : undefined))
+    .filter((place): place is NonNullable<typeof place> => Boolean(place));
+  if (points.length >= 2) {
+    return boundsAround(points);
+  }
+  if (points.length === 1 && points[0]) {
+    return openStreetMapEmbedBounds(points[0].latitude, points[0].longitude);
+  }
+  return ROMANIA_MAP_BOUNDS;
 }
 
 function StationPicker({

@@ -1,10 +1,12 @@
-import { STOPS } from "@/lib/catalog-shared";
+import { STOPS, anchorStopId } from "@/lib/catalog-shared";
 import { isCityId, type CityId } from "@/lib/corridor";
 import { query } from "@/lib/db";
-import { cityForPin } from "@/lib/stop-place";
-import { findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
-import { isLatitude, isLongitude } from "@/lib/phone-position";
+import { distanceMeters, isLatitude, isLongitude } from "@/lib/phone-position";
+import { LARGEST_PLACE_IDS, placeById } from "@/lib/places";
+import { isInRomania } from "@/lib/romania";
 import { locateOnPath, pathBounds, type LatLng } from "@/lib/route-line";
+import { cityForPin, pinPlace } from "@/lib/stop-place";
+import { findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
 
 export const OSM_USER_AGENT = "DrumBun/0.1 (+https://drum-bun-swart.vercel.app)";
 
@@ -16,18 +18,20 @@ export const PLACES_NOTICE =
   "Nu am găsit localități pe acest drum. Poți adăuga opririle după nume și pin.";
 
 const TIMEOUT_MS = 8_000;
+/** Public Overpass servers can take 10-15 s under load. Queries ask for 18 s; the client gives up at 20 s. */
+const OVERPASS_TIMEOUT_MS = 20_000;
+/** Stop trying other servers after this, so a driver never waits a full minute. */
+const OVERPASS_BUDGET_MS = 35_000;
 const CACHE_MS = 7 * 24 * 60 * 60 * 1000;
 const PACE_MS = 1_000;
 const PLACE_METERS = 1_500;
 const TERMINAL_SKIP_METERS = 400;
 const MAX_PLACES = 12;
 const MAX_STATIONS = 30;
+const ROAD_MAX_KM = 800;
+const ROAD_MAX_STRAIGHT_KM = 700;
 
-const CITY_BOX: Record<CityId, { south: number; west: number; north: number; east: number }> = {
-  bucharest: { south: 44.34, west: 25.96, north: 44.54, east: 26.23 },
-  ploiesti: { south: 44.88, west: 25.94, north: 45.02, east: 26.14 },
-  sinaia: { south: 45.32, west: 25.53, north: 45.37, east: 25.58 },
-};
+export const ROAD_TOO_LONG_ERROR = "Drumul este prea lung. Alege două orașe mai apropiate.";
 
 export type StationChoice = {
   name: string;
@@ -47,6 +51,8 @@ export type RoadChoice = {
   title: string;
   detail: string;
   places: RoadPlace[];
+  /** Driving minutes from OSRM. Older cache rows omit it and keep the time in `detail`. */
+  minutes?: number;
 };
 
 type OsmPoint = {
@@ -102,8 +108,22 @@ export async function loadRoadOptions(input: {
 }): Promise<{ roads: RoadChoice[]; notice: string | null } | { error: string }> {
   const start = pin(input.startLatitude, input.startLongitude);
   const end = pin(input.endLatitude, input.endLongitude);
-  if (!start || !end || !cityForPin(start.latitude, start.longitude) || !cityForPin(end.latitude, end.longitude)) {
-    return { error: "Alege un loc pe coridorul București – Ploiești – Sinaia." };
+  if (!start || !end) {
+    return { error: "Alege un loc din România." };
+  }
+  const startPlace = pinPlace(start.latitude, start.longitude);
+  const endPlace = pinPlace(end.latitude, end.longitude);
+  if (!startPlace.ok) {
+    return { error: startPlace.error };
+  }
+  if (!endPlace.ok) {
+    return { error: endPlace.error };
+  }
+  if (startPlace.cityId === endPlace.cityId) {
+    return { error: "Alege orașe diferite." };
+  }
+  if (distanceMeters(start, end) / 1000 > ROAD_MAX_STRAIGHT_KM) {
+    return { error: ROAD_TOO_LONG_ERROR };
   }
   const key = routeCacheKey(start, end);
   const cached = await readCached(key, isRoadList);
@@ -119,6 +139,10 @@ export async function loadRoadOptions(input: {
   }
   if (lines.length === 0) {
     return { roads: [], notice: ROADS_NOTICE };
+  }
+  lines = lines.filter((line) => line.km <= ROAD_MAX_KM);
+  if (lines.length === 0) {
+    return { error: ROAD_TOO_LONG_ERROR };
   }
   let places: OsmPoint[] = [];
   let placesFailed = false;
@@ -143,10 +167,15 @@ async function osmStations(cityId: CityId): Promise<OsmPoint[]> {
   if (cached && cached.length > 0) {
     return cached;
   }
-  const box = CITY_BOX[cityId];
-  const queryText = `[out:json][timeout:7];(node["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east});way["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east}););out center tags;`;
+  const box = placeBox(cityId);
+  if (!box) {
+    return [];
+  }
+  const queryText = `[out:json][timeout:18];(node["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east});way["amenity"="bus_station"](${box.south},${box.west},${box.north},${box.east}););out center tags;`;
   const body = await overpass(queryText);
-  const points = overpassPoints(body).filter((point) => cityForPin(point.latitude, point.longitude));
+  const points = overpassPoints(body).filter(
+    (point) => isInRomania(point.latitude, point.longitude) && cityForPin(point.latitude, point.longitude) === cityId,
+  );
   if (points.length > 0) {
     await writeCache(key, points);
   }
@@ -158,8 +187,10 @@ async function placesNear(paths: LatLng[][]): Promise<OsmPoint[]> {
   if (!bounds) {
     return [];
   }
-  const queryText = `[out:json][timeout:7];node["place"~"^(village|town)$"](${bounds.south},${bounds.west},${bounds.north},${bounds.east});out body;`;
-  return overpassPoints(await overpass(queryText));
+  const queryText = `[out:json][timeout:18];(node["place"="village"](${bounds.south},${bounds.west},${bounds.north},${bounds.east});node["place"="town"](${bounds.south},${bounds.west},${bounds.north},${bounds.east}););out body;`;
+  return overpassPoints(await overpass(queryText)).filter(
+    (point) => isInRomania(point.latitude, point.longitude) && cityForPin(point.latitude, point.longitude) !== null,
+  );
 }
 
 type DrawnRoad = {
@@ -302,6 +333,61 @@ function toRoadChoice(
     title,
     detail: formatTravel(line.km, line.minutes),
     places: ranked.slice(0, MAX_PLACES).map((item) => item.place),
+    minutes: line.minutes,
+  };
+}
+
+/** Minutes already stored for this pair. Does not call OSRM. */
+export async function cachedDrivingMinutes(start: LatLng, end: LatLng): Promise<number | null> {
+  const cached = await readCached(routeCacheKey(start, end), isRoadList);
+  const road = cached?.[0];
+  if (!road) {
+    return null;
+  }
+  if (typeof road.minutes === "number" && road.minutes > 0) {
+    return Math.round(road.minutes);
+  }
+  return minutesFromDetail(road.detail);
+}
+
+export function minutesFromDetail(detail: string): number | null {
+  const time = detail.includes("·") ? (detail.split("·")[1] ?? detail) : detail;
+  const hours = /(\d+)\s*h/.exec(time);
+  const mins = /(\d+)\s*min/.exec(time);
+  if (!hours && !mins) {
+    return null;
+  }
+  const total = (hours ? Number(hours[1]) * 60 : 0) + (mins ? Number(mins[1]) : 0);
+  return total > 0 ? total : null;
+}
+
+function placeRadiusKm(cityId: string): number {
+  if (cityId === "bucharest") {
+    return 14;
+  }
+  if (cityId === "ciorani") {
+    return 2.5;
+  }
+  if ((LARGEST_PLACE_IDS as readonly string[]).includes(cityId)) {
+    return 8;
+  }
+  return 5;
+}
+
+function placeBox(cityId: string): { south: number; west: number; north: number; east: number } | null {
+  const place = placeById(cityId);
+  if (!place) {
+    return null;
+  }
+  const radius = placeRadiusKm(cityId);
+  const latPad = radius / 111;
+  const cosine = Math.cos((place.latitude * Math.PI) / 180);
+  const lngPad = radius / (111 * Math.max(0.2, cosine));
+  return {
+    south: place.latitude - latPad,
+    north: place.latitude + latPad,
+    west: place.longitude - lngPad,
+    east: place.longitude + lngPad,
   };
 }
 
@@ -323,7 +409,8 @@ async function readDbStations(cityId: CityId): Promise<StationChoice[]> {
       FROM stops s
       WHERE s.city_id = ${cityId}
         AND (
-          s.id IN ${sql(STOPS.map((stop) => stop.id))}
+          s.id = ${anchorStopId(cityId)}
+          OR s.id IN ${sql(STOPS.map((stop) => stop.id))}
           OR EXISTS (
             SELECT 1 FROM driver_departure_stops ds
             WHERE ds.stop_id = s.id
@@ -425,12 +512,17 @@ function readElement(value: unknown): OsmPoint | null {
 // The main public instance first. One retry on a second public instance when the first is busy or slow.
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ] as const;
 
 async function overpass(queryText: string): Promise<unknown> {
   let lastError: unknown = null;
+  const started = Date.now();
   for (const endpoint of OVERPASS_ENDPOINTS) {
+    if (Date.now() - started > OVERPASS_BUDGET_MS) {
+      break;
+    }
     try {
       return await overpassAt(endpoint, queryText);
     } catch (error) {
@@ -450,7 +542,7 @@ async function overpassAt(endpoint: string, queryText: string): Promise<unknown>
         "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
       },
       body: `data=${encodeURIComponent(queryText)}`,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
     });
     if (!response.ok) {
       throw new Error("overpass");
@@ -590,7 +682,14 @@ function isRoadList(value: unknown): RoadChoice[] | null {
     if (!places) {
       return null;
     }
-    roads.push({ id: item.id, title: item.title, detail: item.detail, places });
+    const minutes = typeof item.minutes === "number" && item.minutes > 0 ? Math.round(item.minutes) : minutesFromDetail(item.detail);
+    roads.push({
+      id: item.id,
+      title: item.title,
+      detail: item.detail,
+      places,
+      ...(minutes ? { minutes } : {}),
+    });
   }
   return roads;
 }

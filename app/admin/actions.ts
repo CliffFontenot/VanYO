@@ -44,7 +44,7 @@ export async function addDeparture(
   const to = resolveStopId(readText(formData, "to").trim());
   if (!from || !to) {
     return {
-      error: "Alege un oraș din coridor: București, Ploiești sau Sinaia.",
+      error: "Alege un oraș din România.",
       saved: false,
     };
   }

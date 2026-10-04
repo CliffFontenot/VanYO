@@ -6,6 +6,6 @@ export const contentType = OG_CONTENT_TYPE;
 
 export default function Image() {
   return cardResponse(
-    <BrandShareCard kicker="Șofer" headline="Devino șofer" lede="București · Ploiești · Sinaia" />,
+    <BrandShareCard kicker="Șofer" headline="Devino șofer" lede="România · primele rute: București, Ploiești, Sinaia" />,
   );
 }

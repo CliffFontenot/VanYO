@@ -1,5 +1,13 @@
+import { cache } from "react";
+import { endpointStopId, isCatalogStopId } from "@/lib/catalog-shared";
+import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
-import { resolveStopId, type StopId } from "@/lib/catalog-shared";
+import { isCityId, placeById, PLACES } from "@/lib/places";
+import { normalizeStopName } from "@/lib/stop-name";
+import type { PickerChoice } from "@/lib/picker-choice";
+import type { SearchEnd } from "@/lib/trip-match";
+
+export type { PickerChoice, SearchEnd };
 
 export type SearchErrorCode =
   | "missing"
@@ -8,7 +16,7 @@ export type SearchErrorCode =
   | "bad-date";
 
 export type ParsedSearch =
-  | { ok: true; from: StopId; to: StopId; date: string }
+  | { ok: true; from: SearchEnd; to: SearchEnd; date: string }
   | {
       ok: false;
       code: SearchErrorCode;
@@ -24,11 +32,11 @@ export function readParam(value: string | string[] | undefined): string {
   return value ?? "";
 }
 
-export function parseSearch(input: {
+export async function parseSearch(input: {
   from: string;
   to: string;
   date: string;
-}): ParsedSearch {
+}): Promise<ParsedSearch> {
   const from = input.from.trim();
   const to = input.to.trim();
   const date = input.date.trim();
@@ -36,16 +44,124 @@ export function parseSearch(input: {
   if (!from || !to || !date) {
     return { ok: false, code: "missing", from, to, date };
   }
-  const fromStop = resolveStopId(from);
-  const toStop = resolveStopId(to);
-  if (!fromStop || !toStop) {
+  const fromEnd = await resolveSearchEnd(from);
+  const toEnd = await resolveSearchEnd(to);
+  if (!fromEnd || !toEnd) {
     return { ok: false, code: "outside-corridor", from, to, date };
   }
-  if (fromStop === toStop) {
+  if (fromEnd.cityId === toEnd.cityId) {
     return { ok: false, code: "same-city", from, to, date };
   }
   if (!isIsoDate(date)) {
     return { ok: false, code: "bad-date", from, to, date };
   }
-  return { ok: true, from: fromStop, to: toStop, date };
+  return { ok: true, from: fromEnd, to: toEnd, date };
+}
+
+export async function resolveSearchEnd(raw: string): Promise<SearchEnd | null> {
+  const text = raw.trim();
+  if (!text) {
+    return null;
+  }
+  const choices = await listPickerChoices();
+  if (isCityId(text)) {
+    return endFrom(choices.find((choice) => choice.kind === "city" && choice.cityId === text));
+  }
+  if (text === "bucharest-militari" || text === "ploiesti-gara-de-sud") {
+    return endFrom(choices.find((choice) => choice.stopId === text));
+  }
+  if (text.startsWith("place-")) {
+    const cityId = text.slice("place-".length);
+    if (isCityId(cityId) && endpointStopId(cityId) === text) {
+      return endFrom(choices.find((choice) => choice.kind === "city" && choice.cityId === cityId));
+    }
+  }
+  const byToken = choices.filter((choice) => choice.tokens.includes(text) || choice.stopId === text);
+  if (byToken.length === 1) {
+    return endFrom(byToken[0]);
+  }
+  const folded = normalizeStopName(text);
+  const byFold = choices.filter(
+    (choice) =>
+      normalizeStopName(choice.label) === folded ||
+      choice.tokens.some((token) => normalizeStopName(token) === folded),
+  );
+  if (byFold.length === 1) {
+    return endFrom(byFold[0]);
+  }
+  const cities = byFold.filter((choice) => choice.kind === "city");
+  if (cities.length === 1) {
+    return endFrom(cities[0]);
+  }
+  return null;
+}
+
+/** Places, the two named catalog stations, and stops on approved driver routes. */
+export const listPickerChoices = cache(async (): Promise<PickerChoice[]> => {
+  const choices: PickerChoice[] = PLACES.map((place) => ({
+    label: place.name,
+    tokens: [place.id, place.slug, place.name],
+    kind: "city" as const,
+    cityId: place.id,
+    stopId: null,
+  }));
+  choices.push({
+    label: "București Militari",
+    tokens: ["bucharest-militari", "București Militari"],
+    kind: "stop",
+    cityId: "bucharest",
+    stopId: "bucharest-militari",
+  });
+  choices.push({
+    label: "Ploiești Gara de Sud",
+    tokens: ["ploiesti-gara-de-sud", "Ploiești Gara de Sud"],
+    kind: "stop",
+    cityId: "ploiesti",
+    stopId: "ploiesti-gara-de-sud",
+  });
+  try {
+    const rows = await query(
+      (sql) => sql<{ id: string; name: string; city_id: string }[]>`
+        SELECT DISTINCT s.id, s.name, s.city_id
+        FROM stops s
+        JOIN driver_route_stops rs ON rs.stop_id = s.id
+        JOIN driver_routes r ON r.id = rs.route_id AND r.status = 'approved'
+        ORDER BY s.name
+      `,
+    );
+    for (const row of rows) {
+      if (!isCityId(row.city_id) || isCatalogStopId(row.id) || endpointStopId(row.city_id) === row.id) {
+        continue;
+      }
+      const place = placeById(row.city_id);
+      if (!place) {
+        continue;
+      }
+      const label = `${row.name} · ${place.name}`;
+      if (choices.some((choice) => normalizeStopName(choice.label) === normalizeStopName(label))) {
+        continue;
+      }
+      choices.push({
+        label,
+        tokens: [row.id, row.name, label],
+        kind: "stop",
+        cityId: place.id,
+        stopId: row.id,
+      });
+    }
+  } catch {
+    console.error("[search] stop choices failed");
+  }
+  choices.sort((left, right) => left.label.localeCompare(right.label, "ro"));
+  return choices;
+});
+
+function endFrom(choice: PickerChoice | undefined): SearchEnd | null {
+  if (!choice) {
+    return null;
+  }
+  if (choice.kind === "stop" && choice.stopId) {
+    return { kind: "stop", cityId: choice.cityId, stopId: choice.stopId, label: choice.label };
+  }
+  return { kind: "city", cityId: choice.cityId, stopId: null, label: choice.label };
 }

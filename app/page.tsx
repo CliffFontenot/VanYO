@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CITIES } from "@/lib/corridor";
 import { isIsoDate, todayInBucharest } from "@/lib/format";
-import { readParam } from "@/lib/search";
+import { listPickerChoices, readParam } from "@/lib/search";
 import { SearchForm } from "@/components/search-form";
 
 export default async function HomePage(props: PageProps<"/">) {
@@ -14,11 +14,14 @@ export default async function HomePage(props: PageProps<"/">) {
   return (
     <div>
       <p className="text-sm font-semibold tracking-wide text-gold uppercase">
-        Coridor
+        România
       </p>
       <h1 className="mt-2 font-display text-4xl leading-none text-pine-deep">
         Caută o cursă
       </h1>
+      <p className="mt-3 text-sm leading-6 text-muted">
+        Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.
+      </p>
       <ol className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-pine">
         {CITIES.map((city, index) => (
           <li key={city.id} className="flex items-center gap-2">
@@ -33,6 +36,7 @@ export default async function HomePage(props: PageProps<"/">) {
       </ol>
       <div className="mt-6">
         <SearchForm
+          choices={await listPickerChoices()}
           defaults={{
             from: from || "bucharest-militari",
             to: to || "sinaia",
@@ -46,18 +50,14 @@ export default async function HomePage(props: PageProps<"/">) {
       >
         Opresc o ocazie
       </Link>
-      <Link
-        href="/rute"
-        className="mt-3 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
-      >
-        Rute și orare
-      </Link>
-      <Link
-        href="/devino-sofer"
-        className="mt-3 inline-block text-sm font-semibold text-pine underline-offset-2 hover:underline"
-      >
-        Devino șofer
-      </Link>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+        <Link href="/rute" className="text-sm font-semibold text-pine underline-offset-2 hover:underline">
+          Rute și orare
+        </Link>
+        <Link href="/devino-sofer" className="text-sm font-semibold text-pine underline-offset-2 hover:underline">
+          Devino șofer
+        </Link>
+      </div>
     </div>
   );
 }

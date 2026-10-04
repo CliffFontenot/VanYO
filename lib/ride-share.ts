@@ -34,7 +34,7 @@ import { isLatitude, isLongitude } from "@/lib/phone-position";
 import { shownStops } from "@/lib/route-stops";
 import { isRunCode, type RunCode } from "@/lib/run";
 import { isDelayChoice, isOperatorStatusCode, statusForTrip, type DelayChoice, type OperatorStatusCode } from "@/lib/trip-status";
-import { SAMPLE_LABEL, isStopId } from "@/lib/trips";
+import { SAMPLE_LABEL, isCatalogStopId, knownStop } from "@/lib/trips";
 
 const TOKEN_INPUT_MAX = 128;
 const MAX_LINKS_PER_BOARDING = 3;
@@ -360,8 +360,12 @@ async function stopPin(stopId: string): Promise<{ latitude: number; longitude: n
   if (row && isLatitude(row.latitude) && isLongitude(row.longitude)) {
     return { latitude: row.latitude, longitude: row.longitude };
   }
-  if (isStopId(stopId)) {
+  if (isCatalogStopId(stopId)) {
     return CORRIDOR_STOP_PINS[stopId];
+  }
+  const known = knownStop(stopId);
+  if (known) {
+    return { latitude: known.latitude, longitude: known.longitude };
   }
   return null;
 }

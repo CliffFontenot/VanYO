@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { absoluteAppUrl } from "@/lib/app-origin";
-import { popularUnservedPairs, servedPairs, type RoutePair } from "@/lib/places";
+import { popularPairs, type RoutePair } from "@/lib/places";
+import { listServedPairs } from "@/lib/route-page";
 import { readParam } from "@/lib/search";
 import { OG_LOCALE, SITE_NAME } from "@/lib/share-metadata";
 import { WAITLIST_NOTICES, type WaitlistNoticeCode } from "@/lib/waitlist-public";
@@ -9,7 +10,7 @@ import { WAITLIST_NOTICES, type WaitlistNoticeCode } from "@/lib/waitlist-public
 export async function generateMetadata(): Promise<Metadata> {
   const title = "Rute | Drum Bun";
   const description =
-    "Rute de microbuz. Coridorul București, Ploiești și Sinaia are curse. Pe celelalte rute te poți înscrie.";
+    "Rute de microbuz în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia. Pe cele fără curse te poți înscrie.";
   const canonical = await absoluteAppUrl("/rute");
   return {
     title: { absolute: title },
@@ -32,15 +33,15 @@ export default async function RoutesPage(props: {
 }) {
   const params = await props.searchParams;
   const notice = noticeCode(readParam(params.anunt));
-  const served = servedPairs();
-  const popular = groupByOrigin(popularUnservedPairs());
+  const served = await listServedPairs();
+  const popular = groupByOrigin(popularPairs(new Set(served.map((pair) => pair.slug))));
 
   return (
     <div>
       <p className="text-sm font-semibold tracking-wide text-gold uppercase">Rute</p>
       <h1 className="mt-2 font-display text-4xl leading-tight text-pine-deep">Rute de microbuz</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Coridorul București, Ploiești și Sinaia are orare. Pe restul rutelor te anunțăm când apare o cursă.
+        Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia. Pe restul rutelor te anunțăm când apare o cursă.
       </p>
       {notice ? (
         <p role="alert" className="mt-4 text-sm font-medium text-danger">
@@ -48,24 +49,26 @@ export default async function RoutesPage(props: {
         </p>
       ) : null}
 
-      <section className="mt-6">
-        <h2 className="font-display text-2xl leading-none text-pine-deep">Pe coridor</h2>
-        <ul className="mt-4 flex flex-col gap-3">
-          {served.map((pair) => (
-            <li key={pair.slug}>
-              <Link
-                href={`/rute/${pair.slug}`}
-                className="block rounded-3xl border border-line bg-card p-4"
-              >
-                <span className="block font-display text-2xl leading-tight text-pine-deep">
-                  {pair.from.name} – {pair.to.name}
-                </span>
-                <span className="mt-2 block text-sm font-semibold text-pine">Orare și prețuri</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {served.length > 0 ? (
+        <section className="mt-6">
+          <h2 className="font-display text-2xl leading-none text-pine-deep">Cu plecări</h2>
+          <ul className="mt-4 flex flex-col gap-3">
+            {served.map((pair) => (
+              <li key={pair.slug}>
+                <Link
+                  href={`/rute/${pair.slug}`}
+                  className="block rounded-3xl border border-line bg-card p-4"
+                >
+                  <span className="block font-display text-2xl leading-tight text-pine-deep">
+                    {pair.from.name} – {pair.to.name}
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold text-pine">Orare și prețuri</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="mt-8">
         <h2 className="font-display text-2xl leading-none text-pine-deep">Rute populare</h2>

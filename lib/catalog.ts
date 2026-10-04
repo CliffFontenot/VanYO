@@ -16,6 +16,7 @@ export {
   STOPS,
   isRealisticDuration,
   isStopId,
+  knownStop,
   materializeSampleTrip,
   parseCatalog,
   resolveStopId,
