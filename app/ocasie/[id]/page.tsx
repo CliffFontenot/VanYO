@@ -69,6 +69,7 @@ export default async function OcasiePage(props: OcasiePageProps) {
           paidAt={paid?.paidAt ?? null}
           stripeEnabled={stripeEnabled}
           paymentCancelled={paymentCancelled}
+          receiptPath={paid ? `/confirmare/${paid.id}` : null}
         />
       ) : null}
       <dl className="mt-6 rounded-3xl border border-line bg-card p-4">

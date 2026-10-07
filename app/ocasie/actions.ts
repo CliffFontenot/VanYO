@@ -13,6 +13,7 @@ import {
 } from "@/lib/ocazie";
 import { getDeparture, tripSeatCapacity } from "@/lib/departures";
 import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
+import { ensureRiderKey } from "@/lib/rider-key";
 import { openStripeCheckout } from "@/lib/stripe-checkout";
 import { isStripeCheckoutEnabled } from "@/lib/stripe-mode";
 import { acceptOcasie, ignoreOcasie, readOcasie, saveOcasie } from "@/lib/ocasii";
@@ -122,6 +123,7 @@ export type OcasiePayState = {
   paid: boolean;
   amountRon: number | null;
   paidAt: string | null;
+  receiptPath: string | null;
 };
 
 export async function payOcasie(
@@ -151,8 +153,18 @@ export async function payOcasie(
     return { ...previous, error: "Cursa nu există." };
   }
 
+  const riderKey = await ensureRiderKey();
   if (await isStripeCheckoutEnabled()) {
-    return payOcasieWithStripe(previous, request.id, request.headcount, trip.id, trip.date, amountRon, capacity);
+    return payOcasieWithStripe(
+      previous,
+      request.id,
+      request.headcount,
+      trip.id,
+      trip.date,
+      amountRon,
+      capacity,
+      riderKey,
+    );
   }
 
   const result = await saveTestPayment({
@@ -163,6 +175,7 @@ export async function payOcasie(
     amountRon,
     headcount: request.headcount,
     capacity,
+    riderKey,
   });
   if (!result.ok) {
     return { ...previous, error: "Nu sunt destule locuri libere." };
@@ -179,6 +192,7 @@ export async function payOcasie(
     paid: true,
     amountRon: result.payment.amountRon,
     paidAt: result.payment.paidAt,
+    receiptPath: `/confirmare/${result.payment.id}`,
   };
 }
 
@@ -190,6 +204,7 @@ async function payOcasieWithStripe(
   date: string,
   amountRon: number,
   capacity: number,
+  riderKey: string,
 ): Promise<OcasiePayState> {
   const draft = await saveUnpaidCheckout({
     subject: "ocazie",
@@ -199,6 +214,7 @@ async function payOcasieWithStripe(
     amountRon,
     headcount,
     capacity,
+    riderKey,
   });
   if (!draft.ok) {
     if (draft.reason === "paid" && draft.payment.paidAt) {
@@ -207,6 +223,7 @@ async function payOcasieWithStripe(
         paid: true,
         amountRon: draft.payment.amountRon,
         paidAt: draft.payment.paidAt,
+        receiptPath: `/confirmare/${draft.payment.id}`,
       };
     }
     return { ...previous, error: "Nu sunt destule locuri libere." };

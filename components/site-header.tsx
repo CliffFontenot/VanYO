@@ -28,6 +28,9 @@ export function SiteHeader() {
           <Link href="/" className="rounded-full px-3 py-2 hover:bg-white/10">
             Caută
           </Link>
+          <Link href="/calatoriile-mele" className="rounded-full px-3 py-2 hover:bg-white/10">
+            Cursele mele
+          </Link>
           <Link href="/rute" className="rounded-full px-3 py-2 hover:bg-white/10">
             Rute
           </Link>

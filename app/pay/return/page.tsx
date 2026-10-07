@@ -56,6 +56,16 @@ export default async function PayReturnPage(props: {
           {result.message}
         </p>
       )}
+      {result.paid && result.paymentId ? (
+        <p className="mt-4 text-sm">
+          <Link
+            href={`/confirmare/${result.paymentId}`}
+            className="font-semibold text-brand underline-offset-2 hover:underline"
+          >
+            Confirmare de plată
+          </Link>
+        </p>
+      ) : null}
       {share?.ok ? <RideShareLinks path={share.path} absoluteUrl={share.url} /> : null}
       {share && !share.ok ? (
         <p role="alert" className="mt-4 text-sm font-medium text-danger">

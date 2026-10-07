@@ -12,6 +12,7 @@ import { parseSearch } from "@/lib/search";
 import { searchToken } from "@/lib/trip-match";
 import { signUpForRoute, type WaitlistNoticeCode } from "@/lib/waitlist";
 import { boardingForName, readBoardings, saveBoarding } from "@/lib/boardings";
+import { ensureRiderKey } from "@/lib/rider-key";
 import { referralForForm } from "@/lib/referral";
 import { getDeparture, searchDepartures, tripSeatCapacity } from "@/lib/departures";
 import { saveTestPayment, saveUnpaidCheckout } from "@/lib/payments";
@@ -72,6 +73,7 @@ export type JoinFormState = {
   sharePath: string | null;
   shareUrl: string | null;
   shareError: string | null;
+  receiptPath: string | null;
 };
 
 export async function joinTrip(
@@ -93,15 +95,16 @@ export async function joinTrip(
     return unpaid({ error: "Numele este prea lung." });
   }
   const referralCode = await referralForForm(String(formData.get("ref") ?? ""));
+  const riderKey = await ensureRiderKey();
   const chosen = chosenSegment(trip, formData);
   if (!chosen.ok) {
     return unpaid({ error: chosen.error });
   }
   if (intent === "pay") {
     if (await isStripeCheckoutEnabled()) {
-      return payListedSeatWithStripe(trip, name, chosen.fromStopId, chosen.toStopId, referralCode);
+      return payListedSeatWithStripe(trip, name, chosen.fromStopId, chosen.toStopId, referralCode, riderKey);
     }
-    return payListedSeat(trip, name, chosen.fromStopId, chosen.toStopId, referralCode);
+    return payListedSeat(trip, name, chosen.fromStopId, chosen.toStopId, referralCode, riderKey);
   }
   if (intent !== "join") {
     return unpaid({ error: "Alege o acțiune." });
@@ -114,12 +117,21 @@ export async function joinTrip(
     stopId: chosen.fromStopId,
     toStopId: chosen.toStopId,
     referralCode,
+    riderKey,
   });
   revalidatePath(`/trips/${trip.id}`);
   revalidatePath("/trips");
   revalidatePath(`/drive/${trip.id}`);
   refresh();
-  return { error: null, saved: true, paid: false, amountRon: null, paidAt: null, ...(await shareFields(trip.id, trip.date, name)) };
+  return {
+    error: null,
+    saved: true,
+    paid: false,
+    amountRon: null,
+    paidAt: null,
+    receiptPath: null,
+    ...(await shareFields(trip.id, trip.date, name)),
+  };
 }
 
 async function payListedSeatWithStripe(
@@ -128,6 +140,7 @@ async function payListedSeatWithStripe(
   fromStopId: string,
   toStopId: string,
   referralCode: string | null,
+  riderKey: string,
 ): Promise<JoinFormState> {
   const boardings = await readBoardings();
   const boarding = boardingForName(boardings, trip.id, trip.date, name);
@@ -141,6 +154,7 @@ async function payListedSeatWithStripe(
     stopId: fromStopId,
     toStopId,
     referralCode,
+    riderKey,
   });
 
   const capacity = await tripSeatCapacity(trip.id);
@@ -163,6 +177,7 @@ async function payListedSeatWithStripe(
     referralCode,
     fromStopId,
     toStopId,
+    riderKey,
   });
   if (!draft.ok) {
     if (draft.reason === "paid" && draft.payment.paidAt) {
@@ -175,6 +190,7 @@ async function payListedSeatWithStripe(
         sharePath: null,
         shareUrl: null,
         shareError: null,
+        receiptPath: `/confirmare/${draft.payment.id}`,
       };
     }
     return unpaid({ error: "Nu sunt destule locuri libere." });
@@ -197,6 +213,7 @@ async function payListedSeat(
   fromStopId: string,
   toStopId: string,
   referralCode: string | null,
+  riderKey: string,
 ): Promise<JoinFormState> {
   const boardings = await readBoardings();
   const boarding = boardingForName(boardings, trip.id, trip.date, name);
@@ -210,6 +227,7 @@ async function payListedSeat(
     stopId: fromStopId,
     toStopId,
     referralCode,
+    riderKey,
   });
 
   const capacity = await tripSeatCapacity(trip.id);
@@ -232,6 +250,7 @@ async function payListedSeat(
     referralCode,
     fromStopId,
     toStopId,
+    riderKey,
   });
   if (!result.ok) {
     return unpaid({ error: "Nu sunt destule locuri libere." });
@@ -251,6 +270,7 @@ async function payListedSeat(
     sharePath: null,
     shareUrl: null,
     shareError: null,
+    receiptPath: `/confirmare/${result.payment.id}`,
   };
 }
 
@@ -301,6 +321,7 @@ function unpaid(input: { error: string }): JoinFormState {
     sharePath: null,
     shareUrl: null,
     shareError: null,
+    receiptPath: null,
   };
 }
 

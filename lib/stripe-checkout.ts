@@ -23,6 +23,7 @@ export type StripeReturnResult = {
   revalidateOcasieId: string | null;
   /** Set only after a verified boarding payment. Never a trip id on its own. */
   shareBoardingId: string | null;
+  paymentId: string | null;
 };
 
 export type StripeSettleReason =
@@ -289,6 +290,7 @@ function toReturnResult(result: StripeSettleResult): StripeReturnResult {
     revalidateTripId: result.payment.tripId,
     revalidateOcasieId: result.payment.subject === "ocazie" ? result.payment.subjectId : null,
     shareBoardingId: result.payment.subject === "boarding" ? result.payment.subjectId : null,
+    paymentId: result.payment.id,
   };
 }
 
@@ -328,6 +330,7 @@ function unpaidResult(message: string): StripeReturnResult {
     revalidateTripId: null,
     revalidateOcasieId: null,
     shareBoardingId: null,
+    paymentId: null,
   };
 }
 

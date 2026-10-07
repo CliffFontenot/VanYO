@@ -126,6 +126,17 @@ export function formatRon(amount: number): string {
   return `${formatted} RON`;
 }
 
+/** Whole lei, or lei with bani, from an integer number of bani. */
+export function formatBani(bani: number): string {
+  const negative = bani < 0;
+  const abs = Math.abs(Math.round(bani));
+  const lei = Math.floor(abs / 100);
+  const rest = abs % 100;
+  const leiText = new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(lei);
+  const body = rest === 0 ? leiText : `${leiText},${String(rest).padStart(2, "0")}`;
+  return `${negative ? "-" : ""}${body} RON`;
+}
+
 /** One price, or "de la" the cheapest when the amounts differ. */
 export function formatPriceRange(amounts: readonly number[]): string | null {
   const prices = amounts.filter((amount) => Number.isFinite(amount));

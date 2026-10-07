@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
       "./sql/pickup-points.sql",
       "./sql/segment-fares.sql",
       "./sql/localities-push.sql",
+      "./sql/receipts-rebook-stats.sql",
       "./seed/ro-localities.json",
       "./assets/fonts/Archivo-ExtraBold.ttf",
       "./assets/fonts/AtkinsonHyperlegible-Regular.ttf",
@@ -29,6 +30,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/urmareste/:path*", headers: privacy },
       { source: "/api/urmareste/:path*", headers: privacy },
+      { source: "/confirmare/:path*", headers: privacy },
+      { source: "/calatoriile-mele", headers: privacy },
+      { source: "/admin/statistici", headers: privacy },
+      { source: "/admin/statistici/:path*", headers: privacy },
     ];
   },
   // A phone on the same Wi-Fi loads /_next from a private host. Dev blocks that unless it is listed.

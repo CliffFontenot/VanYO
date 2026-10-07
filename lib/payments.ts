@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { query, transaction, type Tx } from "@/lib/db";
+import { isRiderKey } from "@/lib/rider-key";
 import { storedReferralCode } from "@/lib/referral";
 import { routeStops } from "@/lib/route-stops";
 import { holdFromPayment, occupancyOn } from "@/lib/segment-seats";
@@ -84,10 +85,12 @@ export async function saveTestPayment(input: {
   referralCode?: string | null;
   fromStopId?: string | null;
   toStopId?: string | null;
+  riderKey?: string | null;
 }): Promise<SavePaymentResult> {
   const stops = paymentStops(input.fromStopId, input.toStopId);
   assertPaymentInput(input);
   const referralCode = await storedReferralCode(input.referralCode);
+  const riderKey = cleanRiderKey(input.riderKey);
 
   return transaction(async (tx) => {
     await lockTripSeats(tx, input.tripId);
@@ -117,7 +120,7 @@ export async function saveTestPayment(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, Boolean(current), referralCode);
+    await writePayment(tx, payment, Boolean(current), referralCode, riderKey);
     return { ok: true, payment };
   });
 }
@@ -134,10 +137,12 @@ export async function saveUnpaidCheckout(input: {
   referralCode?: string | null;
   fromStopId?: string | null;
   toStopId?: string | null;
+  riderKey?: string | null;
 }): Promise<UnpaidCheckoutResult> {
   const stops = paymentStops(input.fromStopId, input.toStopId);
   assertPaymentInput(input);
   const referralCode = await storedReferralCode(input.referralCode);
+  const riderKey = cleanRiderKey(input.riderKey);
 
   return transaction(async (tx) => {
     await lockTripSeats(tx, input.tripId);
@@ -179,9 +184,32 @@ export async function saveUnpaidCheckout(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, Boolean(current), referralCode);
+    await writePayment(tx, payment, Boolean(current), referralCode, riderKey);
     return { ok: true, payment };
   });
+}
+
+const CARD_BRAND_PATTERN = /^[a-z0-9 _-]{1,24}$/i;
+const CARD_LAST4_PATTERN = /^\d{4}$/;
+
+/** Last four digits only. Never a full card number. */
+export async function savePaymentCard(
+  paymentId: string,
+  brand: string,
+  last4: string,
+): Promise<void> {
+  const cleanBrand = brand.trim().toLowerCase();
+  if (!CARD_BRAND_PATTERN.test(cleanBrand) || !CARD_LAST4_PATTERN.test(last4)) {
+    return;
+  }
+  await query(
+    (sql) => sql`
+      UPDATE payments
+      SET card_brand = ${cleanBrand}, card_last4 = ${last4}
+      WHERE id = ${paymentId}
+        AND (card_last4 IS NULL OR card_last4 = ${last4})
+    `,
+  );
 }
 
 export async function attachStripeSession(
@@ -210,7 +238,7 @@ export async function attachStripeSession(
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true, null);
+    await writePayment(tx, payment, true, null, null);
     return payment;
   });
 }
@@ -282,7 +310,7 @@ export async function markStripePaymentAchitat(input: {
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true, null);
+    await writePayment(tx, payment, true, null, null);
     return { ok: true, payment, already: false };
   });
 }
@@ -313,7 +341,7 @@ export async function cancelTestPaymentRecord(
     if (!isStoredTestPayment(payment)) {
       throw new Error("Payment is invalid.");
     }
-    await writePayment(tx, payment, true, null);
+    await writePayment(tx, payment, true, null, null);
     return { ok: true, payment };
   });
 }
@@ -458,6 +486,7 @@ async function writePayment(
   payment: TestPayment,
   exists: boolean,
   referralCode: string | null,
+  riderKey: string | null,
 ): Promise<void> {
   if (exists) {
     await tx`
@@ -473,7 +502,8 @@ async function writePayment(
         stripe_session_id = ${payment.stripeSessionId},
         from_stop_id = ${payment.fromStopId},
         to_stop_id = ${payment.toStopId},
-        referral_code = COALESCE(referral_code, ${referralCode})
+        referral_code = COALESCE(referral_code, ${referralCode}),
+        rider_key = COALESCE(rider_key, ${riderKey})
       WHERE id = ${payment.id}
     `;
     return;
@@ -481,14 +511,22 @@ async function writePayment(
   await tx`
     INSERT INTO payments (
       id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
-      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id, referral_code
+      status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id,
+      referral_code, rider_key
     ) VALUES (
       ${payment.id}, ${payment.label}, ${payment.subject}, ${payment.subjectId},
       ${payment.tripId}, ${payment.date}, ${payment.amountRon}, ${payment.headcount},
       ${payment.status}, ${payment.paidAt}, ${payment.cancelledAt}, ${payment.stripeSessionId},
-      ${payment.fromStopId}, ${payment.toStopId}, ${referralCode}
+      ${payment.fromStopId}, ${payment.toStopId}, ${referralCode}, ${riderKey}
     )
   `;
+}
+
+function cleanRiderKey(value: string | null | undefined): string | null {
+  if (!value || !isRiderKey(value)) {
+    return null;
+  }
+  return value;
 }
 
 function requiredPayment(row: PaymentRow): TestPayment {

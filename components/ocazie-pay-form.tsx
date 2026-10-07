@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { payOcasie, type OcasiePayState } from "@/app/ocasie/actions";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
 import { formatDateTimeRo, formatRon } from "@/lib/format";
@@ -15,18 +16,21 @@ export function OcasiePayForm({
   paidAt,
   stripeEnabled,
   paymentCancelled,
+  receiptPath = null,
 }: {
   ocasieId: string;
   paidAmountRon: number | null;
   paidAt: string | null;
   stripeEnabled: boolean;
   paymentCancelled: boolean;
+  receiptPath?: string | null;
 }) {
   const initialState: OcasiePayState = {
     error: null,
     paid: paidAmountRon !== null && paidAt !== null,
     amountRon: paidAmountRon,
     paidAt,
+    receiptPath,
   };
   const [state, formAction, pending] = useActionState(payOcasie, initialState);
   const amount = state.amountRon;
@@ -78,6 +82,13 @@ export function OcasiePayForm({
       {state.paid && amount !== null && when ? (
         <p role="status" className="mt-3 text-sm font-medium text-brand">
           Achitat (test) · {formatRon(amount)} · {formatDateTimeRo(when)}
+        </p>
+      ) : null}
+      {state.receiptPath ? (
+        <p className="mt-3 text-sm">
+          <Link href={state.receiptPath} className="font-semibold text-brand underline-offset-2 hover:underline">
+            Confirmare de plată
+          </Link>
         </p>
       ) : null}
       <button
