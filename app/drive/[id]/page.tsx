@@ -218,8 +218,9 @@ export default async function DrivePage(props: DrivePageProps) {
           {formatRon(paidRonForTrip(payments, trip.id, trip.date))}
         </p>
         <p className="mt-1 text-sm leading-6 text-muted">
-          TEST MODE. Suma plăților Achitat (test) pentru această cursă. Anulat scoate suma și redă
-          locurile.
+          TEST MODE. Suma este tariful biletelor Achitat (test). Taxa de rezervare VanYO nu intră
+          aici. Cei 3% ai șoferului se calculează din tarif, nu din taxă. Anulat scoate suma și redă
+          locurile. Nu se face rambursare în Stripe.
         </p>
       </section>
       <Link

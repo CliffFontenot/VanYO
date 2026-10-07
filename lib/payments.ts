@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { paymentFeeBani } from "@/lib/booking-fee";
 import { query, transaction, type Tx } from "@/lib/db";
 import { isRiderKey } from "@/lib/rider-key";
 import { storedReferralCode } from "@/lib/referral";
@@ -39,6 +40,7 @@ type PaymentRow = {
   trip_id: string;
   trip_date: string;
   amount_ron: number;
+  fee_bani: number | null;
   headcount: number;
   status: string;
   paid_at: string | null;
@@ -53,7 +55,7 @@ export async function readPayments(): Promise<TestPayment[]> {
   const rows = await query(
     (sql) => sql<PaymentRow[]>`
       SELECT
-        id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+        id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
         status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
       FROM payments
       ORDER BY id
@@ -109,6 +111,7 @@ export async function saveTestPayment(input: {
       tripId: input.tripId,
       date: input.date,
       amountRon: input.amountRon,
+      feeBani: paymentFeeBani(input.amountRon, input.headcount),
       headcount: input.headcount,
       status: PAID_STATUS,
       paidAt: new Date().toISOString(),
@@ -162,6 +165,7 @@ export async function saveUnpaidCheckout(input: {
       current.tripId === input.tripId &&
       current.date === input.date &&
       current.amountRon === input.amountRon &&
+      current.feeBani === paymentFeeBani(input.amountRon, input.headcount) &&
       current.headcount === input.headcount &&
       current.fromStopId === stops.fromStopId &&
       current.toStopId === stops.toStopId;
@@ -173,6 +177,7 @@ export async function saveUnpaidCheckout(input: {
       tripId: input.tripId,
       date: input.date,
       amountRon: input.amountRon,
+      feeBani: paymentFeeBani(input.amountRon, input.headcount),
       headcount: input.headcount,
       status: UNPAID_STATUS,
       paidAt: null,
@@ -244,19 +249,21 @@ export async function attachStripeSession(
 }
 
 /**
- * Flip Neachitat to Achitat once. amountRon is the amount Stripe charged, already
- * checked against the server expectation. A second call for the same session does nothing.
+ * Flip Neachitat to Achitat once. amountRon is the ticket fare and feeBani is the
+ * booking fee, already checked against the Stripe total. A second call for the same session does nothing.
  */
 export async function markStripePaymentAchitat(input: {
   paymentId: string;
   sessionId: string;
   amountRon: number;
+  feeBani: number | null;
   headcount: number;
   capacity: number;
 }): Promise<MarkStripeResult> {
   if (
     !isStripeSessionId(input.sessionId) ||
     parsePaymentRon(String(input.amountRon)) !== input.amountRon ||
+    !isStoredFeeBani(input.feeBani) ||
     !Number.isInteger(input.capacity) ||
     input.capacity < 0
   ) {
@@ -283,7 +290,11 @@ export async function markStripePaymentAchitat(input: {
     if (current.status === CANCELLED_STATUS) {
       return { ok: false, reason: "cancelled" };
     }
-    if (current.amountRon !== input.amountRon || current.headcount !== input.headcount) {
+    if (
+      current.amountRon !== input.amountRon ||
+      current.feeBani !== input.feeBani ||
+      current.headcount !== input.headcount
+    ) {
       return { ok: false, reason: "mismatch" };
     }
 
@@ -372,7 +383,7 @@ async function takenOnSegment(
   const stopIds = await itineraryStopIds(tx, tripId);
   const paymentRows = await tx<PaymentRow[]>`
     SELECT
-      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
       status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE trip_id = ${tripId}
@@ -449,7 +460,7 @@ async function paymentBySubject(
 ): Promise<TestPayment | null> {
   const rows = await tx<PaymentRow[]>`
     SELECT
-      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
       status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE subject = ${subject} AND subject_id = ${subjectId}
@@ -461,7 +472,7 @@ async function paymentBySubject(
 async function paymentById(tx: Tx, id: string): Promise<TestPayment | null> {
   const rows = await tx<PaymentRow[]>`
     SELECT
-      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
       status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE id = ${id}
@@ -472,7 +483,7 @@ async function paymentById(tx: Tx, id: string): Promise<TestPayment | null> {
 async function paymentByIdForUpdate(tx: Tx, id: string): Promise<TestPayment | null> {
   const rows = await tx<PaymentRow[]>`
     SELECT
-      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
       status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id
     FROM payments
     WHERE id = ${id}
@@ -495,6 +506,7 @@ async function writePayment(
         trip_id = ${payment.tripId},
         trip_date = ${payment.date},
         amount_ron = ${payment.amountRon},
+        fee_bani = ${payment.feeBani},
         headcount = ${payment.headcount},
         status = ${payment.status},
         paid_at = ${payment.paidAt},
@@ -510,12 +522,12 @@ async function writePayment(
   }
   await tx`
     INSERT INTO payments (
-      id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+      id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
       status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id,
       referral_code, rider_key
     ) VALUES (
       ${payment.id}, ${payment.label}, ${payment.subject}, ${payment.subjectId},
-      ${payment.tripId}, ${payment.date}, ${payment.amountRon}, ${payment.headcount},
+      ${payment.tripId}, ${payment.date}, ${payment.amountRon}, ${payment.feeBani}, ${payment.headcount},
       ${payment.status}, ${payment.paidAt}, ${payment.cancelledAt}, ${payment.stripeSessionId},
       ${payment.fromStopId}, ${payment.toStopId}, ${referralCode}, ${riderKey}
     )
@@ -546,6 +558,7 @@ function toPayment(row: PaymentRow): TestPayment | null {
     tripId: row.trip_id,
     date: row.trip_date,
     amountRon: row.amount_ron,
+    feeBani: row.fee_bani,
     headcount: row.headcount,
     status: row.status,
     paidAt: row.paid_at,
@@ -607,6 +620,10 @@ function assertPaymentInput(input: {
   ) {
     throw new Error("Payment is invalid.");
   }
+}
+
+function isStoredFeeBani(value: number | null): boolean {
+  return value === null || (Number.isInteger(value) && value >= 0 && value <= 20000);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

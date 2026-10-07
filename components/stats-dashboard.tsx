@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SampleBadge } from "@/components/sample-badge";
-import { formatBani, formatDateRo, formatRon } from "@/lib/format";
+import { formatBani, formatDateRo } from "@/lib/format";
 import { csvHref, statsHref, type ValidationDashboard } from "@/lib/validation-stats";
 
 export function StatsDashboard({ dashboard }: { dashboard: ValidationDashboard }) {
@@ -16,8 +16,9 @@ export function StatsDashboard({ dashboard }: { dashboard: ValidationDashboard }
         {dashboard.includesSample ? <SampleBadge /> : null}
       </div>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Numai totaluri. Fără nume, telefoane sau adrese IP. Taxa VanYO este calculată din tarif.
-        Costul Stripe este o estimare: 1,5% + 1 RON pe plată.
+        Numai totaluri. Fără nume, telefoane sau adrese IP. GMV este tariful plus taxa încasată.
+        Taxa VanYO este 2,49 lei pe loc, sau 1 leu pe loc sub 10 lei. Costul Stripe este o estimare:
+        1,5% + 1 RON pe plată.
       </p>
       <p className="no-print mt-3 text-sm">
         <Link href="/admin" className="font-semibold text-brand underline-offset-2 hover:underline">
@@ -47,7 +48,7 @@ export function StatsDashboard({ dashboard }: { dashboard: ValidationDashboard }
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Rezervări plătite" value={String(snapshot.totals.paidBookings)} />
-        <Stat label="GMV" value={formatRon(snapshot.totals.gmvRon)} />
+        <Stat label="GMV" value={formatBani(snapshot.totals.gmvBani)} />
         <Stat label="Venit VanYO" value={formatBani(snapshot.totals.feeBani)} />
         <Stat label="Cost Stripe estimat" value={formatBani(snapshot.totals.stripeBani)} />
         <Stat label="Călători unici" value={String(snapshot.totals.uniqueRiders)} />
@@ -106,7 +107,7 @@ export function StatsDashboard({ dashboard }: { dashboard: ValidationDashboard }
               <tr key={row.key} className="border-b border-line/80">
                 <td className="py-2 pr-3 whitespace-nowrap">{periodLabel(row.key, dashboard.granularity)}</td>
                 <td className="py-2 pr-3 tabular-nums">{row.paidBookings}</td>
-                <td className="py-2 pr-3 tabular-nums">{formatRon(row.gmvRon)}</td>
+                <td className="py-2 pr-3 tabular-nums">{formatBani(row.gmvBani)}</td>
                 <td className="py-2 pr-3 tabular-nums">{formatBani(row.feeBani)}</td>
                 <td className="py-2 pr-3 tabular-nums">{formatBani(row.stripeBani)}</td>
                 <td className="py-2 pr-3 tabular-nums">{row.uniqueRiders}</td>

@@ -102,7 +102,7 @@ async function loadBookings(): Promise<StatBooking[]> {
   const rows = await query(
     (sql) => sql<BookingRow[]>`
       SELECT
-        p.id, p.amount_ron, p.headcount, p.paid_at, p.trip_id, p.trip_date, p.rider_key,
+        p.id, p.amount_ron, p.fee_bani, p.headcount, p.paid_at, p.trip_id, p.trip_date, p.rider_key,
         b.name_key,
         fs.city_id AS from_city,
         ts.city_id AS to_city
@@ -124,6 +124,7 @@ async function loadBookings(): Promise<StatBooking[]> {
         riderId: riderIdentity(row),
         paidDay,
         amountRon: row.amount_ron,
+        feeBani: row.fee_bani ?? 0,
         headcount: row.headcount,
         tripId: row.trip_id,
         tripDate: row.trip_date,
@@ -285,14 +286,14 @@ function toCsv(rows: readonly DayRow[], routeLabel: string): string {
     "avg_vanyo_seats",
   ];
   const lines = [
-    "# VanYO daily stats. Booking fee is calculated from the fare (2.49 RON, or 1 RON under 10). Stripe cost is an estimate: 1.5% + 1 RON per charge. Counts only.",
+    "# VanYO daily stats. GMV is the ticket fare plus the booking fee actually collected. Fee is 2.49 RON per seat, or 1 RON when the per-seat fare is under 10. Older payments with no fee stored count as 0. Stripe cost is an estimate: 1.5% + 1 RON per charge. Counts only.",
     header.join(","),
     ...rows.map((row) =>
       [
         row.key,
         csvCell(routeLabel),
         row.paidBookings,
-        row.gmvRon,
+        (row.gmvBani / 100).toFixed(2),
         (row.feeBani / 100).toFixed(2),
         (row.stripeBani / 100).toFixed(2),
         row.uniqueRiders,
@@ -319,6 +320,7 @@ function csvCell(value: string): string {
 type BookingRow = {
   id: string;
   amount_ron: number;
+  fee_bani: number | null;
   headcount: number;
   paid_at: string | null;
   trip_id: string;

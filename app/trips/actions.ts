@@ -68,7 +68,10 @@ export type JoinFormState = {
   error: string | null;
   saved: boolean;
   paid: boolean;
+  /** Ticket fare, whole RON. */
   amountRon: number | null;
+  /** Booking fee in bani. Null when nothing was charged. */
+  feeBani: number | null;
   paidAt: string | null;
   sharePath: string | null;
   shareUrl: string | null;
@@ -128,6 +131,7 @@ export async function joinTrip(
     saved: true,
     paid: false,
     amountRon: null,
+    feeBani: null,
     paidAt: null,
     receiptPath: null,
     ...(await shareFields(trip.id, trip.date, name)),
@@ -186,6 +190,7 @@ async function payListedSeatWithStripe(
         saved: true,
         paid: true,
         amountRon: draft.payment.amountRon,
+        feeBani: draft.payment.feeBani,
         paidAt: draft.payment.paidAt,
         sharePath: null,
         shareUrl: null,
@@ -266,6 +271,7 @@ async function payListedSeat(
     saved: true,
     paid: true,
     amountRon: result.payment.amountRon,
+    feeBani: result.payment.feeBani,
     paidAt: result.payment.paidAt,
     sharePath: null,
     shareUrl: null,
@@ -317,6 +323,7 @@ function unpaid(input: { error: string }): JoinFormState {
     saved: false,
     paid: false,
     amountRon: null,
+    feeBani: null,
     paidAt: null,
     sharePath: null,
     shareUrl: null,

@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { payOcasie, type OcasiePayState } from "@/app/ocasie/actions";
+import { ChargeSummary } from "@/components/charge-summary";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
-import { formatDateTimeRo, formatRon } from "@/lib/format";
-import { OCASIE_DEFAULT_RON, PAYMENT_RON_MAX } from "@/lib/test-payment";
+import { formatBani, formatDateTimeRo } from "@/lib/format";
+import { OCASIE_DEFAULT_RON, PAYMENT_RON_MAX, parsePaymentRon } from "@/lib/test-payment";
 
 const fieldClassName =
   "mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink";
@@ -13,14 +14,18 @@ const fieldClassName =
 export function OcasiePayForm({
   ocasieId,
   paidAmountRon,
+  paidFeeBani = null,
   paidAt,
+  seats,
   stripeEnabled,
   paymentCancelled,
   receiptPath = null,
 }: {
   ocasieId: string;
   paidAmountRon: number | null;
+  paidFeeBani?: number | null;
   paidAt: string | null;
+  seats: number;
   stripeEnabled: boolean;
   paymentCancelled: boolean;
   receiptPath?: string | null;
@@ -29,10 +34,13 @@ export function OcasiePayForm({
     error: null,
     paid: paidAmountRon !== null && paidAt !== null,
     amountRon: paidAmountRon,
+    feeBani: paidFeeBani,
     paidAt,
     receiptPath,
   };
   const [state, formAction, pending] = useActionState(payOcasie, initialState);
+  const [fareText, setFareText] = useState(String(paidAmountRon ?? OCASIE_DEFAULT_RON));
+  const fareRon = parsePaymentRon(fareText);
   const amount = state.amountRon;
   const when = state.paidAt;
 
@@ -64,11 +72,13 @@ export function OcasiePayForm({
           max={PAYMENT_RON_MAX}
           step={1}
           required
-          defaultValue={paidAmountRon ?? OCASIE_DEFAULT_RON}
-          disabled={pending}
+          value={fareText}
+          onChange={(event) => setFareText(event.target.value)}
+          disabled={pending || state.paid}
           className={fieldClassName}
         />
       </div>
+      {fareRon !== null && !state.paid ? <ChargeSummary fareRon={fareRon} seats={seats} /> : null}
       {state.error ? (
         <p role="alert" className="mt-3 text-sm font-medium text-danger">
           {state.error}
@@ -81,7 +91,7 @@ export function OcasiePayForm({
       ) : null}
       {state.paid && amount !== null && when ? (
         <p role="status" className="mt-3 text-sm font-medium text-brand">
-          Achitat (test) · {formatRon(amount)} · {formatDateTimeRo(when)}
+          Achitat (test) · {formatBani(amount * 100 + (state.feeBani ?? 0))} · {formatDateTimeRo(when)}
         </p>
       ) : null}
       {state.receiptPath ? (

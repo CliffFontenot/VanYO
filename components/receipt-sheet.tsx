@@ -88,19 +88,22 @@ export function ReceiptSheet({ receipt }: { receipt: ReceiptModel }) {
             <dt className="text-muted">Tarif bilet</dt>
             <dd className="font-semibold tabular-nums">{receipt.fareLabel}</dd>
           </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted">Taxă de rezervare {BRAND_NAME}</dt>
-            <dd className="font-semibold tabular-nums">{receipt.feeLabel}</dd>
-          </div>
+          {receipt.feeLabel ? (
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted">Taxă de rezervare {BRAND_NAME}</dt>
+              <dd className="font-semibold tabular-nums">{receipt.feeLabel}</dd>
+            </div>
+          ) : null}
           <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3 text-base">
             <dt className="font-semibold">Total plătit</dt>
             <dd className="font-display font-extrabold tabular-nums text-brand-deep">{receipt.totalLabel}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-sm leading-6 text-muted">
-          Taxa de rezervare este 2,49 RON pe loc, sau 1 RON pe loc când tariful este sub 10 RON.
-          Suma încasată este tariful biletului.
-        </p>
+        {receipt.feeLabel ? (
+          <p className="mt-3 text-sm leading-6 text-muted">
+            Taxa de rezervare este 2,49 lei pe loc, sau 1 leu pe loc când tariful unui loc este sub 10 lei.
+          </p>
+        ) : null}
         <dl className="mt-4 grid gap-3 text-sm">
           <div>
             <dt className="text-muted">Metodă</dt>

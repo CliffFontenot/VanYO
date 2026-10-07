@@ -18,8 +18,15 @@ export type SessionFacts = {
 };
 
 export type CheckoutExpectation = {
+  /** Ticket fare, whole RON. */
   amountRon: number;
+  /** Booking fee in bani. Zero when the session was created before the fee was charged. */
+  feeBani: number;
+  /** Ticket fare in bani plus the booking fee. This is the Stripe total. */
+  totalBani: number;
   headcount: number;
+  /** True when Checkout charged the ticket only. */
+  legacy: boolean;
 };
 
 export type CheckoutJudgement = "ok" | "unpaid" | "mismatch" | "livemode" | "connect" | "invalid";
@@ -59,16 +66,19 @@ export function judgeCheckout(
   if (facts.presentmentCurrency !== null && facts.presentmentCurrency !== "ron") {
     return "mismatch";
   }
-  const expectedBani = expected.amountRon * 100;
-  if (facts.amountTotal !== expectedBani) {
+  if (expected.totalBani !== expected.amountRon * 100 + expected.feeBani) {
+    return "invalid";
+  }
+  if (facts.amountTotal !== expected.totalBani) {
     return "mismatch";
   }
-  if (facts.amountSubtotal !== null && facts.amountSubtotal !== expectedBani) {
+  if (facts.amountSubtotal !== null && facts.amountSubtotal !== expected.totalBani) {
     return "mismatch";
   }
   if (
     payment.stripeSessionId !== facts.id ||
     payment.amountRon !== expected.amountRon ||
+    (payment.feeBani ?? 0) !== expected.feeBani ||
     payment.headcount !== expected.headcount
   ) {
     return "mismatch";
@@ -87,6 +97,15 @@ export function judgeCheckout(
     metadata.headcount !== String(expected.headcount) ||
     metadata.label !== "TEST"
   ) {
+    return "mismatch";
+  }
+  if (expected.legacy) {
+    if (metadata.feeBani !== undefined && metadata.feeBani !== "0") {
+      return "mismatch";
+    }
+    return "ok";
+  }
+  if (metadata.feeBani !== String(expected.feeBani) || metadata.totalBani !== String(expected.totalBani)) {
     return "mismatch";
   }
   return "ok";

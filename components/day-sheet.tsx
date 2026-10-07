@@ -164,7 +164,8 @@ export function DaySheet({ view }: { view: DaySheetView }) {
         </div>
         <p className="mt-3 text-lg font-semibold text-brand tabular-nums">{formatRon(view.paidRon)}</p>
         <p className="mt-1 text-sm leading-6 text-muted">
-          TEST MODE. Suma plăților Achitat (test) pentru această cursă. Nu sunt bani reali.
+          TEST MODE. Suma este tariful biletelor. Taxa de rezervare VanYO nu intră aici. Cei 3% ai
+          șoferului se calculează din tarif, nu din taxă. Nu sunt bani reali.
         </p>
       </section>
     </article>

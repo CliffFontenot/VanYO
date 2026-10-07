@@ -121,7 +121,10 @@ export async function decideOcasie(
 export type OcasiePayState = {
   error: string | null;
   paid: boolean;
+  /** Ticket fare, whole RON. */
   amountRon: number | null;
+  /** Booking fee in bani. Null when nothing was charged. */
+  feeBani: number | null;
   paidAt: string | null;
   receiptPath: string | null;
 };
@@ -191,6 +194,7 @@ export async function payOcasie(
     error: null,
     paid: true,
     amountRon: result.payment.amountRon,
+    feeBani: result.payment.feeBani,
     paidAt: result.payment.paidAt,
     receiptPath: `/confirmare/${result.payment.id}`,
   };
@@ -222,6 +226,7 @@ async function payOcasieWithStripe(
         error: null,
         paid: true,
         amountRon: draft.payment.amountRon,
+        feeBani: draft.payment.feeBani,
         paidAt: draft.payment.paidAt,
         receiptPath: `/confirmare/${draft.payment.id}`,
       };

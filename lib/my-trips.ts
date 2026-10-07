@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { query } from "@/lib/db";
 import { listCatalogTrips } from "@/lib/departures";
-import { formatBucharestDate, formatRon, todayInBucharest } from "@/lib/format";
+import { formatBani, formatBucharestDate, todayInBucharest } from "@/lib/format";
 import { rebookFromTrips } from "@/lib/rebook";
 import { isRiderKey } from "@/lib/rider-key";
 import { stopName, SAMPLE_LABEL } from "@/lib/trips";
@@ -29,7 +29,7 @@ export async function listMyTrips(riderKey: string | null): Promise<MyTrip[]> {
   const rows = await query(
     (sql) => sql<TripRow[]>`
       SELECT
-        p.id, p.trip_id, p.trip_date, p.amount_ron, p.headcount, p.paid_at,
+        p.id, p.trip_id, p.trip_date, p.amount_ron, p.fee_bani, p.headcount, p.paid_at,
         p.from_stop_id, p.to_stop_id,
         COALESCE(b.name, o.name) AS rider_name,
         t.label AS trip_label, t.departs_at, t.from_stop_id AS trip_from, t.to_stop_id AS trip_to
@@ -70,7 +70,7 @@ export async function listMyTrips(riderKey: string | null): Promise<MyTrip[]> {
       routeLabel: `${names.get(fromStopId) ?? "—"} → ${names.get(toStopId) ?? "—"}`,
       timeLabel: row.departs_at ?? "",
       seats,
-      amountLabel: formatRon(row.amount_ron),
+      amountLabel: formatBani(row.amount_ron * 100 + (row.fee_bani ?? 0)),
       riderName: name,
       sample: row.trip_label === SAMPLE_LABEL,
       againHref: links.againHref,
@@ -115,6 +115,7 @@ type TripRow = {
   trip_id: string;
   trip_date: string;
   amount_ron: number;
+  fee_bani: number | null;
   headcount: number;
   paid_at: string | null;
   from_stop_id: string | null;

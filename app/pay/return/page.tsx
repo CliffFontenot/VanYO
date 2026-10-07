@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
-import { formatDateTimeRo, formatRon } from "@/lib/format";
+import { formatBani, formatDateTimeRo } from "@/lib/format";
 import { createRideShareForBoarding } from "@/lib/ride-share";
 import { RIDE_SHARE_CREATE_FAILED } from "@/lib/ride-share-public";
 import { confirmStripeReturn } from "@/lib/stripe-checkout";
@@ -47,9 +47,9 @@ export default async function PayReturnPage(props: {
       <p className="mt-3 text-sm leading-6 text-muted">
         TEST MODE. Suma este verificată la Stripe. Browserul nu stabilește prețul.
       </p>
-      {result.paid && result.amountRon !== null && result.paidAt ? (
+      {result.paid && result.chargedBani !== null && result.paidAt ? (
         <p role="status" className="mt-4 text-sm font-medium text-brand">
-          Achitat (test) · {formatRon(result.amountRon)} · {formatDateTimeRo(result.paidAt)}
+          Achitat (test) · {formatBani(result.chargedBani)} · {formatDateTimeRo(result.paidAt)}
         </p>
       ) : (
         <p role="alert" className="mt-4 text-sm font-medium text-danger">

@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
       "./sql/segment-fares.sql",
       "./sql/localities-push.sql",
       "./sql/receipts-rebook-stats.sql",
+      "./sql/booking-fee-charged.sql",
       "./seed/ro-localities.json",
       "./assets/fonts/Archivo-ExtraBold.ttf",
       "./assets/fonts/AtkinsonHyperlegible-Regular.ttf",
