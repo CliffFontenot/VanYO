@@ -116,8 +116,7 @@ export function BrandShareCard({
             display: "flex",
             marginLeft: 24,
             fontSize: 40,
-            letterSpacing: 2,
-            textTransform: "uppercase",
+            letterSpacing: -0.5,
             color: WHITE,
             ...displayType,
           }}
@@ -305,8 +304,7 @@ function PaperHead({ aside }: { aside?: string }) {
             display: "flex",
             marginLeft: 20,
             fontSize: 40,
-            letterSpacing: 1,
-            textTransform: "uppercase",
+            letterSpacing: -0.5,
             color: COLOR_BRAND_DEEP,
             ...displayType,
           }}

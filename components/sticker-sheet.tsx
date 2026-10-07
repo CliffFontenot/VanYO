@@ -58,7 +58,7 @@ export function StickerSheet({ stickers }: { stickers: StickerView[] }) {
                 unoptimized
                 className="h-[27px] w-11 shrink-0"
               />
-              <p className="font-display text-lg font-extrabold tracking-tight text-brand uppercase">{BRAND_NAME}</p>
+              <p className="font-display text-lg font-extrabold tracking-tight text-brand">{BRAND_NAME}</p>
             </div>
             <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-brand-deep">Scanează și rezervă</h2>
             <p className="mt-3 text-xl font-semibold leading-tight break-words text-ink">

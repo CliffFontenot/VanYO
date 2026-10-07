@@ -7,7 +7,7 @@ export const OG_LOCALE = "ro_RO";
 
 export { BRAND_NAME as SITE_NAME };
 
-export const HOME_DESCRIPTION = `${BRAND_TAGLINE}. Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.`;
+export const HOME_DESCRIPTION = `${BRAND_NAME}, ${BRAND_TAGLINE} Microbuze în România. Primele rute sunt pe coridorul București – Ploiești – Sinaia.`;
 
 type ShareImage = {
   url: string;

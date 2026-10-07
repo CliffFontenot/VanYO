@@ -3,7 +3,7 @@ import { Archivo, Atkinson_Hyperlegible } from "next/font/google";
 import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { requestMetadataBase } from "@/lib/app-origin";
-import { BRAND_NAME, COLOR_BRAND } from "@/lib/brand";
+import { BRAND_NAME, BRAND_TAGLINE, COLOR_BRAND } from "@/lib/brand";
 import { HOME_DESCRIPTION, OG_LOCALE, SITE_NAME } from "@/lib/share-metadata";
 import { OPERATOR_LABEL, SAMPLE_LABEL } from "@/lib/trips";
 import "./globals.css";
@@ -101,7 +101,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         <footer className="border-t border-line px-4 py-5 text-center text-sm text-muted">
           <p>
-            {BRAND_NAME} · Microbuze în România
+            {BRAND_NAME}, {BRAND_TAGLINE} · Microbuze în România
           </p>
           <p className="mt-1">Primele rute: București – Ploiești – Sinaia</p>
           <p className="mt-1">

@@ -87,9 +87,8 @@ input[type="time"] {
   font-family: var(--font-archivo), Archivo, sans-serif;
   font-size: 2rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.02em;
   line-height: 1.1;
-  text-transform: uppercase;
   opacity: 0;
   animation: db-splash-name 0.3s ease 0.35s forwards;
 }

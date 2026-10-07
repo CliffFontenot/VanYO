@@ -1,6 +1,6 @@
 import { cityName, isCityId, type CityId } from "@/lib/places";
 
-/** The first routes Drum Bun listed. The service itself covers Romania. */
+/** The first routes VanYO listed. The service itself covers Romania. */
 export const CITIES = [
   { id: "bucharest", name: "București" },
   { id: "ploiesti", name: "Ploiești" },

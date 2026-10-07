@@ -8,7 +8,7 @@ import { locateOnPath, pathBounds, simplifyPath, type LatLng } from "@/lib/route
 import { cityForPin, pinPlace } from "@/lib/stop-place";
 import { findSameStop, normalizeStopName, type NamedPin } from "@/lib/stop-name";
 
-export const OSM_USER_AGENT = "DrumBun/0.1 (+https://drum-bun-swart.vercel.app)";
+export const OSM_USER_AGENT = "VanYO/0.1 (+https://drum-bun-swart.vercel.app)";
 
 export const STATIONS_NOTICE =
   "Nu am putut încărca stațiile. Poți adăuga oprirea după nume și pin.";

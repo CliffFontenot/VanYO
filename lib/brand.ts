@@ -1,9 +1,10 @@
-/** User-visible name. The trademark is still open — read it from here. */
-export const BRAND_NAME = "Drum Bun";
+/** User-visible product name. Write it exactly like this. */
+export const BRAND_NAME = "VanYO";
 
-export const BRAND_SHORT_NAME = "Drum Bun";
+export const BRAND_SHORT_NAME = "VanYO";
 
-export const BRAND_TAGLINE = "O călătorie bună";
+/** Friendly Romanian greeting. Not the product name. */
+export const BRAND_TAGLINE = "Drum bun!";
 
 /** Keep in step with the tokens in app/globals.css. */
 export const COLOR_BRAND = "#B5179E";
