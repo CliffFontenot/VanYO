@@ -1,6 +1,6 @@
-# Drum Bun
+# VanYO
 
-Drum Bun is a Romanian intercity bus app. Follow these rules on every change.
+VanYO is a Romanian intercity bus app. The friendly greeting is Drum bun! Follow these rules on every change.
 
 ## Corridor
 

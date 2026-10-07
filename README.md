@@ -1,6 +1,6 @@
-# Drum Bun
+# VanYO
 
-Romanian intercity bus search for the Bucharest–Ploiești–Sinaia corridor.
+Romanian intercity bus search for the Bucharest–Ploiești–Sinaia corridor. The greeting is Drum bun!
 
 The interface is in Romanian. Prices are in RON. Schedules are sample data and are labeled SAMPLE.
 

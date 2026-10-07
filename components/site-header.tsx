@@ -18,7 +18,7 @@ export function SiteHeader() {
             className="h-6 w-10 shrink-0"
           />
           <span className="min-w-0">
-            <span className="block font-display text-xl leading-none font-extrabold tracking-tight uppercase">
+            <span className="block font-display text-xl leading-none font-extrabold tracking-tight">
               {BRAND_NAME}
             </span>
             <span className="mt-1 block text-sm text-white/90">{BRAND_TAGLINE}</span>
