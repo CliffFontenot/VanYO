@@ -1,4 +1,4 @@
-import { paymentFeeBani, stripeCostBani } from "@/lib/booking-fee";
+import { stripeCostForChargeBani } from "@/lib/booking-fee";
 import { addDays, isoWeekday, isIsoDate } from "@/lib/format";
 
 /** Riders counted as stopped only after this many quiet days. */
@@ -15,7 +15,10 @@ export const PLOIESTI_BUCHAREST_ROUTE = "ploiesti-bucharest";
 export type StatBooking = {
   riderId: string;
   paidDay: string;
+  /** Ticket fare, whole RON. */
   amountRon: number;
+  /** Booking fee actually collected, in bani. Zero when the fee was not charged. */
+  feeBani: number;
   headcount: number;
   tripId: string;
   tripDate: string;
@@ -43,7 +46,8 @@ export type DayRow = {
   key: string;
   label: string;
   paidBookings: number;
-  gmvRon: number;
+  /** Ticket fare plus collected booking fee, in bani. */
+  gmvBani: number;
   feeBani: number;
   stripeBani: number;
   uniqueRiders: number;
@@ -188,13 +192,15 @@ function rowFor(
       returning += 1;
     }
   }
-  let gmvRon = 0;
+  let gmvBani = 0;
   let feeBani = 0;
   let stripeBani = 0;
   for (const booking of bucketBookings) {
-    gmvRon += booking.amountRon;
-    feeBani += paymentFeeBani(booking.amountRon, booking.headcount);
-    stripeBani += stripeCostBani(booking.amountRon);
+    const collectedFee = booking.feeBani > 0 ? booking.feeBani : 0;
+    const chargedBani = booking.amountRon * 100 + collectedFee;
+    gmvBani += chargedBani;
+    feeBani += collectedFee;
+    stripeBani += stripeCostForChargeBani(chargedBani);
   }
 
   const bucketRuns = runs.filter((run) => inBucket(run.tripDate));
@@ -236,7 +242,7 @@ function rowFor(
     key,
     label: key,
     paidBookings: bucketBookings.length,
-    gmvRon,
+    gmvBani,
     feeBani,
     stripeBani,
     uniqueRiders: riders.size,
@@ -258,7 +264,7 @@ function totalsFor(rows: readonly DayRow[]): DayRow {
   let seatSum = 0;
   for (const row of rows) {
     totals.paidBookings += row.paidBookings;
-    totals.gmvRon += row.gmvRon;
+    totals.gmvBani += row.gmvBani;
     totals.feeBani += row.feeBani;
     totals.stripeBani += row.stripeBani;
     totals.departuresRun += row.departuresRun;
@@ -282,7 +288,7 @@ function emptyRow(key: string): DayRow {
     key,
     label: key,
     paidBookings: 0,
-    gmvRon: 0,
+    gmvBani: 0,
     feeBani: 0,
     stripeBani: 0,
     uniqueRiders: 0,

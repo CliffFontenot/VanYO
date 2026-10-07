@@ -6,15 +6,17 @@ import { fareFor } from "@/lib/segment-fares";
 import { readOcasie } from "@/lib/ocasii";
 import { attachStripeSession, markStripePaymentAchitat, readPayments } from "@/lib/payments";
 import { readStripeSecretKey, TestKeyRequiredError } from "@/lib/stripe-key";
-import { checkoutSessionCreateParams, safeReturnPath, stripeSuccessUrl } from "@/lib/stripe-session";
-import { judgeCheckout, type SessionFacts } from "@/lib/stripe-verify";
-import { isStripeSessionId, parsePaymentRon, type TestPayment } from "@/lib/test-payment";
+import { paymentFeeBani } from "@/lib/booking-fee";
+import { checkoutSessionCreateParams, draftFeeBani, safeReturnPath, stripeSuccessUrl } from "@/lib/stripe-session";
+import { judgeCheckout, type CheckoutExpectation, type SessionFacts } from "@/lib/stripe-verify";
+import { isStripeSessionId, type TestPayment } from "@/lib/test-payment";
 
 const UNPAID_MESSAGE = "Nu am marcat plata Achitat.";
 
 export type StripeReturnResult = {
   paid: boolean;
-  amountRon: number | null;
+  /** Ticket fare plus the booking fee, in bani. Null when the payment was not marked. */
+  chargedBani: number | null;
   paidAt: string | null;
   message: string | null;
   returnHref: string;
@@ -62,6 +64,11 @@ export async function openStripeCheckout(input: {
     return { ok: false, message: "Nu pot deschide Stripe de pe acest domeniu. Plata rămâne Neachitat." };
   }
 
+  const feeBani = draftFeeBani(input.payment.amountRon, input.payment.headcount, input.payment.feeBani);
+  if (feeBani === null) {
+    return { ok: false, message: "Taxa de rezervare nu corespunde tarifului. Plata rămâne Neachitat." };
+  }
+
   const params = checkoutSessionCreateParams({
     paymentId: input.payment.id,
     subject: input.payment.subject,
@@ -69,6 +76,7 @@ export async function openStripeCheckout(input: {
     tripId: input.payment.tripId,
     date: input.payment.date,
     amountRon: input.payment.amountRon,
+    feeBani,
     headcount: input.payment.headcount,
     productName: input.productName,
     successUrl: stripeSuccessUrl(origin),
@@ -79,7 +87,7 @@ export async function openStripeCheckout(input: {
   try {
     const stripe = new Stripe(key);
     session = await stripe.checkout.sessions.create(params, {
-      idempotencyKey: `drum-bun-${input.payment.id}-${input.payment.amountRon}-${input.payment.headcount}`,
+      idempotencyKey: `drum-bun-${input.payment.id}-${input.payment.amountRon}-${feeBani}-${input.payment.headcount}`,
     });
   } catch (error) {
     if (error instanceof TestKeyRequiredError) {
@@ -104,9 +112,9 @@ export async function openStripeCheckout(input: {
 
 /**
  * Verify a Checkout Session with Stripe and mark the local row Achitat once.
- * The amount stored is amount_total from Stripe. Pass stripeAmountTotal when the
- * caller already read it (the webhook event) so a mismatch is not marked.
- * /pay/return and the webhook both call this.
+ * The Stripe total must be the ticket fare plus the stored booking fee.
+ * Pass stripeAmountTotal when the caller already read it (the webhook event)
+ * so a mismatch is not marked. /pay/return and the webhook both call this.
  */
 export async function settleStripeCheckout(
   sessionId: string,
@@ -157,8 +165,7 @@ export async function settleStripeCheckout(
     return { ok: false, reason: judgement, payment };
   }
 
-  const chargedRon = ronFromStripeAmount(facts.amountTotal);
-  if (chargedRon === null || chargedRon !== expected.amountRon) {
+  if (facts.amountTotal !== expected.totalBani) {
     return { ok: false, reason: "mismatch", payment };
   }
 
@@ -170,7 +177,8 @@ export async function settleStripeCheckout(
   const marked = await markStripePaymentAchitat({
     paymentId: payment.id,
     sessionId: facts.id,
-    amountRon: chargedRon,
+    amountRon: expected.amountRon,
+    feeBani: expected.legacy ? null : expected.feeBani,
     headcount: expected.headcount,
     capacity,
   });
@@ -194,7 +202,7 @@ async function readBrowserOrigin(): Promise<string | null> {
   );
 }
 
-async function expectedCharge(payment: TestPayment): Promise<{ amountRon: number; headcount: number } | null> {
+async function expectedCharge(payment: TestPayment): Promise<CheckoutExpectation | null> {
   const trip = await getDeparture(payment.tripId);
   if (!trip || trip.date !== payment.date) {
     return null;
@@ -204,10 +212,10 @@ async function expectedCharge(payment: TestPayment): Promise<{ amountRon: number
       return null;
     }
     const fare = await fareFor(trip, payment.fromStopId, payment.toStopId);
-    if (fare === null || payment.amountRon !== fare) {
+    if (fare === null) {
       return null;
     }
-    return { amountRon: fare, headcount: 1 };
+    return expectationFor(payment, fare);
   }
 
   const request = await readOcasie(payment.subjectId);
@@ -217,7 +225,33 @@ async function expectedCharge(payment: TestPayment): Promise<{ amountRon: number
   if (payment.headcount !== request.headcount) {
     return null;
   }
-  return { amountRon: payment.amountRon, headcount: request.headcount };
+  return expectationFor(payment, payment.amountRon);
+}
+
+function expectationFor(payment: TestPayment, fareRon: number): CheckoutExpectation | null {
+  if (payment.amountRon !== fareRon) {
+    return null;
+  }
+  const scheduled = paymentFeeBani(fareRon, payment.headcount);
+  if (payment.feeBani === null) {
+    return {
+      amountRon: fareRon,
+      feeBani: 0,
+      totalBani: fareRon * 100,
+      headcount: payment.headcount,
+      legacy: true,
+    };
+  }
+  if (payment.feeBani !== scheduled) {
+    return null;
+  }
+  return {
+    amountRon: fareRon,
+    feeBani: scheduled,
+    totalBani: fareRon * 100 + scheduled,
+    headcount: payment.headcount,
+    legacy: false,
+  };
 }
 
 function sessionFacts(session: Stripe.Checkout.Session): SessionFacts {
@@ -261,17 +295,6 @@ function returnLink(payment: TestPayment | undefined): { returnHref: string; ret
   return { returnHref: `/trips/${payment.tripId}`, returnLabel: "Înapoi la cursă" };
 }
 
-function ronFromStripeAmount(amountTotal: number | null): number | null {
-  if (amountTotal === null || !Number.isInteger(amountTotal) || amountTotal % 100 !== 0) {
-    return null;
-  }
-  const ron = amountTotal / 100;
-  if (parsePaymentRon(String(ron)) !== ron) {
-    return null;
-  }
-  return ron;
-}
-
 function toReturnResult(result: StripeSettleResult): StripeReturnResult {
   const link = returnLink(result.payment ?? undefined);
   if (!result.ok) {
@@ -282,7 +305,7 @@ function toReturnResult(result: StripeSettleResult): StripeReturnResult {
   }
   return {
     paid: true,
-    amountRon: result.payment.amountRon,
+    chargedBani: result.payment.amountRon * 100 + (result.payment.feeBani ?? 0),
     paidAt: result.payment.paidAt,
     message: null,
     returnHref: link.returnHref,
@@ -322,7 +345,7 @@ function messageForSettle(reason: StripeSettleReason): string {
 function unpaidResult(message: string): StripeReturnResult {
   return {
     paid: false,
-    amountRon: null,
+    chargedBani: null,
     paidAt: null,
     message,
     returnHref: "/",

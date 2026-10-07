@@ -3,9 +3,10 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { joinTrip, type JoinFormState } from "@/app/trips/actions";
+import { ChargeSummary } from "@/components/charge-summary";
 import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
-import { formatDateTimeRo, formatRon } from "@/lib/format";
+import { formatBani, formatDateTimeRo } from "@/lib/format";
 import { useSegmentChoice } from "@/components/segment-choice";
 
 const initialState: JoinFormState = {
@@ -13,6 +14,7 @@ const initialState: JoinFormState = {
   saved: false,
   paid: false,
   amountRon: null,
+  feeBani: null,
   paidAt: null,
   sharePath: null,
   shareUrl: null,
@@ -173,13 +175,11 @@ export function JoinTripForm({
       {held ? <RideShareLinks path={held.path} absoluteUrl={held.url} /> : null}
       <div className="mt-4 border-t border-line pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold text-muted">Preț loc</p>
+          <p className="text-sm font-semibold text-muted">De plată</p>
           <TestBadge />
           {stripeEnabled ? <TestModeBadge /> : null}
         </div>
-        <p className="mt-1 inline-flex rounded-full bg-accent px-3 py-1 font-display font-extrabold tracking-tight text-2xl tabular-nums text-ink">
-          {formatRon(shownPrice)}
-        </p>
+        <ChargeSummary fareRon={shownPrice} seats={1} />
         <p className="mt-2 text-sm leading-6 text-muted">
           {stripeEnabled
             ? "TEST MODE. Stripe Checkout de test, în RON. Suma o stabilește serverul."
@@ -192,7 +192,7 @@ export function JoinTripForm({
         ) : null}
         {state.paid && state.amountRon !== null && state.paidAt ? (
           <p role="status" className="mt-3 text-sm font-medium text-brand">
-            Achitat (test) · {formatRon(state.amountRon)} · {formatDateTimeRo(state.paidAt)}
+            Achitat (test) · {formatBani(state.amountRon * 100 + (state.feeBani ?? 0))} · {formatDateTimeRo(state.paidAt)}
           </p>
         ) : null}
         {state.receiptPath ? (

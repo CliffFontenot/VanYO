@@ -37,7 +37,13 @@ export type TestPayment = {
   subjectId: string;
   tripId: string;
   date: string;
+  /** Ticket fare, whole RON. The booking fee is feeBani, not part of this number. */
   amountRon: number;
+  /**
+   * Booking fee actually charged, in bani.
+   * Null on payments made before the fee was collected.
+   */
+  feeBani: number | null;
   headcount: number;
   status: StoredPaymentStatus;
   paidAt: string | null;
@@ -97,7 +103,11 @@ export function paidRecordFor(
   );
 }
 
-/** Sum of Achitat (test) amounts for one departure. Anulat and Neachitat contribute nothing. */
+/**
+ * Sum of Achitat (test) ticket fares for one departure.
+ * The VanYO booking fee is excluded. A later 3% driver share uses this fare, not the fee.
+ * Anulat and Neachitat contribute nothing.
+ */
 export function paidRonForTrip(
   payments: readonly TestPayment[],
   tripId: string,
@@ -160,6 +170,7 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
     tripId,
     date,
     amountRon,
+    feeBani,
     headcount,
     status,
     paidAt,
@@ -187,6 +198,9 @@ export function isStoredTestPayment(value: unknown): value is TestPayment {
     return false;
   }
   if (typeof amountRon !== "number" || parsePaymentRon(String(amountRon)) !== amountRon) {
+    return false;
+  }
+  if (!isFeeBani(feeBani)) {
     return false;
   }
   if (typeof headcount !== "number" || !isPaymentHeadcount(subject, headcount)) {
@@ -226,6 +240,7 @@ export function storedTestPayment(value: unknown): TestPayment | null {
     tripId: value.tripId,
     date: value.date,
     amountRon: value.amountRon,
+    feeBani: value.feeBani === undefined ? null : value.feeBani,
     headcount: value.headcount,
     status: value.status,
     paidAt: value.paidAt,
@@ -242,6 +257,10 @@ function subjectIdMatches(subject: PaymentSubject, subjectId: string): boolean {
     return BOARDING_ID_PATTERN.test(subjectId);
   }
   return OCASIE_ID_PATTERN.test(subjectId);
+}
+
+function isFeeBani(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 20000);
 }
 
 function isSessionField(value: unknown): value is string | null {

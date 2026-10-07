@@ -1,7 +1,8 @@
 /**
  * SAMPLE rows for the validation dashboard and a receipt.
- * Run after `npm run import-json`. Idempotent. Does not change fee amounts.
+ * Run after `npm run import-json`. Idempotent. Existing rows are left as they are.
  */
+import { paymentFeeBani } from "@/lib/booking-fee";
 import { addDays, todayInBucharest } from "@/lib/format";
 import { closeDatabase, query } from "@/lib/db";
 
@@ -71,11 +72,11 @@ async function main(): Promise<void> {
     await query(
       (sql) => sql`
         INSERT INTO payments (
-          id, label, subject, subject_id, trip_id, trip_date, amount_ron, headcount,
+          id, label, subject, subject_id, trip_id, trip_date, amount_ron, fee_bani, headcount,
           status, paid_at, cancelled_at, stripe_session_id, from_stop_id, to_stop_id, rider_key
         ) VALUES (
           ${id}, ${"TEST"}, ${"boarding"}, ${boardingId}, ${booking.tripId}, ${day},
-          ${booking.amount}, ${1}, ${"Achitat (test)"}, ${paidAt}, ${null}, ${null},
+          ${booking.amount}, ${paymentFeeBani(booking.amount, 1)}, ${1}, ${"Achitat (test)"}, ${paidAt}, ${null}, ${null},
           ${booking.from}, ${booking.to}, ${booking.rider}
         )
         ON CONFLICT (id) DO NOTHING

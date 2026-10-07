@@ -66,7 +66,9 @@ export default async function OcasiePage(props: OcasiePageProps) {
         <OcasiePayForm
           ocasieId={request.id}
           paidAmountRon={paid?.amountRon ?? null}
+          paidFeeBani={paid?.feeBani ?? null}
           paidAt={paid?.paidAt ?? null}
+          seats={request.headcount}
           stripeEnabled={stripeEnabled}
           paymentCancelled={paymentCancelled}
           receiptPath={paid ? `/confirmare/${paid.id}` : null}

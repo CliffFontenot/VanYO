@@ -1,5 +1,4 @@
 import { connection } from "next/server";
-import { paymentFeeBani } from "@/lib/booking-fee";
 import { query } from "@/lib/db";
 import { formatBani, formatBucharestDate, formatDateTimeRo, isIsoDate } from "@/lib/format";
 import { rebookTargets } from "@/lib/rebook";
@@ -24,7 +23,8 @@ export type ReceiptModel = {
   plate: string | null;
   seatsLabel: string;
   fareLabel: string;
-  feeLabel: string;
+  /** Null when this payment did not collect a booking fee. */
+  feeLabel: string | null;
   totalLabel: string;
   methodLabel: string;
   stripeTestMode: boolean;
@@ -41,6 +41,7 @@ type PaymentJoin = {
   trip_id: string;
   trip_date: string;
   amount_ron: number;
+  fee_bani: number | null;
   headcount: number;
   paid_at: string | null;
   stripe_session_id: string | null;
@@ -71,7 +72,7 @@ export async function readReceipt(paymentId: string): Promise<ReceiptModel | nul
   const rows = await query(
     (sql) => sql<PaymentJoin[]>`
       SELECT
-        p.id, p.subject, p.subject_id, p.trip_id, p.trip_date, p.amount_ron, p.headcount,
+        p.id, p.subject, p.subject_id, p.trip_id, p.trip_date, p.amount_ron, p.fee_bani, p.headcount,
         p.paid_at, p.stripe_session_id, p.from_stop_id, p.to_stop_id, p.card_brand, p.card_last4,
         CASE
           WHEN p.subject = ${"boarding"} THEN b.name
@@ -107,6 +108,8 @@ export async function readReceipt(paymentId: string): Promise<ReceiptModel | nul
         })
       : { againHref: null, returnHref: null };
 
+  const collectedFee = collectedFeeBani(payment.fee_bani);
+  const fareBani = payment.amount_ron * 100;
   const operatorName = blankToNull(face?.operator_name) ?? blankToNull(face?.catalog_operator);
   const driverName = blankToNull(face?.driver_name);
   const shownDriver = driverName && driverName !== operatorName ? driverName : null;
@@ -125,9 +128,9 @@ export async function readReceipt(paymentId: string): Promise<ReceiptModel | nul
     driverName: shownDriver,
     plate: blankToNull(face?.plate ?? null),
     seatsLabel: seats === 1 ? "1 loc" : `${seats} locuri`,
-    fareLabel: formatRonWhole(payment.amount_ron),
-    feeLabel: formatBani(paymentFeeBani(payment.amount_ron, seats)),
-    totalLabel: formatRonWhole(payment.amount_ron),
+    fareLabel: formatBani(fareBani),
+    feeLabel: collectedFee > 0 ? formatBani(collectedFee) : null,
+    totalLabel: formatBani(fareBani + collectedFee),
     methodLabel: methodLabel(card, Boolean(payment.stripe_session_id)),
     stripeTestMode: Boolean(payment.stripe_session_id),
     sample: face?.label === SAMPLE_LABEL,
@@ -208,8 +211,8 @@ async function stopNames(ids: string[]): Promise<Map<string, string>> {
   return names;
 }
 
-function formatRonWhole(amount: number): string {
-  return new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 0 }).format(amount) + " RON";
+function collectedFeeBani(value: number | null): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
 function cleanName(value: string | null): string {
