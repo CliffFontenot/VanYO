@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { query } from "@/lib/db";
 import { isIsoDate } from "@/lib/format";
+import { isRiderKey } from "@/lib/rider-key";
 import { storedReferralCode } from "@/lib/referral";
 import { shownStops } from "@/lib/route-stops";
 import type { StopId } from "@/lib/trips";
@@ -76,6 +77,7 @@ export async function saveBoarding(input: {
   stopId: string;
   toStopId: string | null;
   referralCode?: string | null;
+  riderKey?: string | null;
 }): Promise<Boarding> {
   const name = cleanName(input.name);
   const toStopId = input.toStopId && input.toStopId !== input.stopId ? input.toStopId : null;
@@ -91,20 +93,24 @@ export async function saveBoarding(input: {
 
   const key = boardingNameKey(name);
   const referralCode = await storedReferralCode(input.referralCode);
+  const riderKey = input.riderKey && isRiderKey(input.riderKey) ? input.riderKey : null;
   const rows = await query(
     (sql) => sql<BoardingRow[]>`
       INSERT INTO boardings (
-        id, trip_id, trip_date, name, name_key, stop_id, to_stop_id, source, reported_at, referral_code
+        id, trip_id, trip_date, name, name_key, stop_id, to_stop_id, source, reported_at,
+        referral_code, rider_key
       ) VALUES (
         ${`board-${crypto.randomUUID()}`}, ${input.tripId}, ${input.date}, ${name},
-        ${key}, ${input.stopId}, ${toStopId}, ${"rider"}, ${new Date().toISOString()}, ${referralCode}
+        ${key}, ${input.stopId}, ${toStopId}, ${"rider"}, ${new Date().toISOString()},
+        ${referralCode}, ${riderKey}
       )
       ON CONFLICT (trip_id, trip_date, name_key)
       DO UPDATE SET
         name = EXCLUDED.name,
         stop_id = EXCLUDED.stop_id,
         to_stop_id = EXCLUDED.to_stop_id,
-        referral_code = COALESCE(boardings.referral_code, EXCLUDED.referral_code)
+        referral_code = COALESCE(boardings.referral_code, EXCLUDED.referral_code),
+        rider_key = COALESCE(boardings.rider_key, EXCLUDED.rider_key)
       RETURNING id, trip_id, trip_date, name, stop_id, to_stop_id, source, reported_at
     `,
   );

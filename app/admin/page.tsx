@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AdminGate } from "@/components/admin-gate";
 import { DriveLockScreen, UnprotectedNotice } from "@/components/drive-lock";
 import { PendingDrivers } from "@/components/pending-drivers";
@@ -55,6 +56,11 @@ export default async function AdminPage() {
       <p className="mt-3 text-sm font-semibold text-brand">{pickupCountLabel(pickups.length)}</p>
       <p className="mt-3 text-sm leading-6 text-muted">
         Fără conturi. Plățile sunt TEST și nu încasează bani.
+      </p>
+      <p className="mt-3 text-sm">
+        <Link href="/admin/statistici" className="font-semibold text-brand underline-offset-2 hover:underline">
+          Statistici de validare
+        </Link>
       </p>
       {access === "unprotected" ? <UnprotectedNotice /> : null}
       <PendingDrivers drivers={pendingDrivers} />

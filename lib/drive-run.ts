@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { getDeparture } from "@/lib/departures";
+import { noteDriverRun } from "@/lib/driver-activity";
 import { driveDeniedMessage } from "@/lib/drive-access";
 import { saveRunningPhoneFix } from "@/lib/phone-fix";
 import { parseOptionalGpsPost, type GpsPostPoint } from "@/lib/phone-position";
@@ -31,6 +32,11 @@ export async function commitDriveRun(tripId: string, code: RunCode): Promise<Dri
     code,
   });
   if (saved.changed) {
+    try {
+      await noteDriverRun(trip.id, code, saved.state.updatedAt);
+    } catch {
+      console.error("[activity] drive event was not stored");
+    }
     revalidatePath(`/drive/${trip.id}`);
     revalidatePath(`/trips/${trip.id}`);
     revalidatePath("/trips");

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { RebookActions } from "@/components/rebook-actions";
 import { RunLabel } from "@/components/run-label";
 import { SampleBadge } from "@/components/sample-badge";
 import { StatusPill } from "@/components/status-pill";
@@ -14,7 +16,19 @@ import {
 } from "@/lib/ride-share-public";
 import type { TripStatus } from "@/lib/trip-status";
 
-export function RideFollow({ token, initial }: { token: string; initial: RideFollowView }) {
+export function RideFollow({
+  token,
+  initial,
+  receiptPath = null,
+  againHref = null,
+  returnHref = null,
+}: {
+  token: string;
+  initial: RideFollowView;
+  receiptPath?: string | null;
+  againHref?: string | null;
+  returnHref?: string | null;
+}) {
   const [view, setView] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -157,6 +171,14 @@ export function RideFollow({ token, initial }: { token: string; initial: RideFol
           <dd className="mt-1 font-semibold">{view.operatorName}</dd>
         </dl>
       ) : null}
+      {receiptPath ? (
+        <p className="mt-4 text-sm">
+          <Link href={receiptPath} className="font-semibold text-brand underline-offset-2 hover:underline">
+            Confirmare de plată
+          </Link>
+        </p>
+      ) : null}
+      <RebookActions againHref={againHref} returnHref={returnHref} />
     </article>
   );
 }

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { RideFollow } from "@/components/ride-follow";
+import { RebookActions } from "@/components/rebook-actions";
+import { followBookingLinks } from "@/lib/follow-links";
 import { readPublicRide } from "@/lib/ride-share";
 import { BRAND_NAME } from "@/lib/brand";
 import { OG_HEIGHT, OG_LOCALE, OG_WIDTH, SITE_NAME } from "@/lib/share-metadata";
@@ -33,7 +36,7 @@ type FollowPageProps = {
 export default async function FollowRidePage(props: FollowPageProps) {
   await connection();
   const { token } = await props.params;
-  const result = await readPublicRide(token);
+  const [result, links] = await Promise.all([readPublicRide(token), followBookingLinks(token)]);
   if (!result.ok) {
     return (
       <article>
@@ -41,8 +44,24 @@ export default async function FollowRidePage(props: FollowPageProps) {
         <p role="alert" className="mt-4 text-base font-medium text-ink">
           {result.message}
         </p>
+        {links.receiptPath ? (
+          <p className="mt-4 text-sm">
+            <Link href={links.receiptPath} className="font-semibold text-brand underline-offset-2 hover:underline">
+              Confirmare de plată
+            </Link>
+          </p>
+        ) : null}
+        <RebookActions againHref={links.againHref} returnHref={links.returnHref} />
       </article>
     );
   }
-  return <RideFollow token={token} initial={result.view} />;
+  return (
+    <RideFollow
+      token={token}
+      initial={result.view}
+      receiptPath={links.receiptPath}
+      againHref={links.againHref}
+      returnHref={links.returnHref}
+    />
+  );
 }

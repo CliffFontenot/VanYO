@@ -122,6 +122,26 @@ input[type="time"] {
 }
 
 @media print {
+  body:has(.receipt),
+  body:has(.stats-board) {
+    background: white;
+  }
+
+  body:has(.receipt) > header,
+  body:has(.receipt) > footer,
+  body:has(.receipt) .no-print,
+  body:has(.stats-board) > header,
+  body:has(.stats-board) > footer,
+  body:has(.stats-board) .no-print {
+    display: none !important;
+  }
+
+  body:has(.receipt) main,
+  body:has(.stats-board) main {
+    max-width: none;
+    padding: 0;
+  }
+
   body:has(.day-sheet) {
     background: white;
   }
@@ -221,6 +241,10 @@ input[type="time"] {
 
 .sticker-a5 .sticker-qr svg {
   width: 78mm;
+}
+
+main:has(.stats-board) {
+  max-width: 72rem;
 }
 
 @page drum-a6 {

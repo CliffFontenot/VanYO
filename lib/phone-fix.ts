@@ -1,4 +1,5 @@
 import { getDeparture } from "@/lib/departures";
+import { noteDriverGps } from "@/lib/driver-activity";
 import { driveDeniedMessage } from "@/lib/drive-access";
 import {
   POSITION_NOT_RUNNING_ERROR,
@@ -45,5 +46,10 @@ export async function saveRunningPhoneFix(input: {
     recordedAt: input.recordedAt,
   });
   console.info(`[gps] ${saved.recordedAt} ${trip.id} ${saved.latitude},${saved.longitude}`);
+  try {
+    await noteDriverGps(trip.id, saved.recordedAt);
+  } catch {
+    console.error("[activity] gps event was not stored");
+  }
   return { error: null, recordedAt: saved.recordedAt };
 }

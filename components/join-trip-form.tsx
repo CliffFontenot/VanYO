@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { joinTrip, type JoinFormState } from "@/app/trips/actions";
 import { RideShareLinks } from "@/components/ride-share-links";
 import { TestBadge, TestModeBadge } from "@/components/test-badge";
@@ -16,6 +17,7 @@ const initialState: JoinFormState = {
   sharePath: null,
   shareUrl: null,
   shareError: null,
+  receiptPath: null,
 };
 
 type HeldShare = {
@@ -31,6 +33,8 @@ export function JoinTripForm({
   stripeEnabled,
   paymentCancelled,
   referralCode = null,
+  initialName = "",
+  seatCount = null,
 }: {
   tripId: string;
   tripDate: string;
@@ -39,6 +43,8 @@ export function JoinTripForm({
   stripeEnabled: boolean;
   paymentCancelled: boolean;
   referralCode?: string | null;
+  initialName?: string;
+  seatCount?: number | null;
 }) {
   const [state, formAction, pending] = useActionState(joinTrip, initialState);
   const [held, setHeld] = useState<HeldShare | null>(null);
@@ -82,9 +88,20 @@ export function JoinTripForm({
           maxLength={60}
           required
           disabled={pending}
+          defaultValue={initialName}
           className="mt-1.5 h-12 w-full rounded-xl border border-line bg-paper px-3 text-base text-ink"
         />
       </div>
+      {seatCount ? (
+        <p className="mt-4 text-sm font-semibold">
+          Locuri: {seatCount}
+          {seatCount > 1 ? (
+            <span className="mt-1 block font-normal text-muted">
+              Rezervarea din app este un loc pe nume.
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       <fieldset disabled={pending} className="mt-4">
         <legend className="text-sm font-semibold">Oprirea de urcare</legend>
         <div className="mt-2 grid gap-2">
@@ -176,6 +193,13 @@ export function JoinTripForm({
         {state.paid && state.amountRon !== null && state.paidAt ? (
           <p role="status" className="mt-3 text-sm font-medium text-brand">
             Achitat (test) · {formatRon(state.amountRon)} · {formatDateTimeRo(state.paidAt)}
+          </p>
+        ) : null}
+        {state.receiptPath ? (
+          <p className="mt-3 text-sm">
+            <Link href={state.receiptPath} className="font-semibold text-brand underline-offset-2 hover:underline">
+              Confirmare de plată
+            </Link>
           </p>
         ) : null}
         <button

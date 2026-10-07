@@ -178,6 +178,8 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
         stripeEnabled={stripeEnabled}
         paymentCancelled={paymentCancelled}
         referralCode={referralCode}
+        initialName={riderNameFrom(readParam(search.nume))}
+        seatCount={seatCountFrom(readParam(search.locuri))}
       />
       </SegmentChoiceProvider>
       <p className="mt-4 rounded-2xl bg-accent/30 px-4 py-3 text-sm leading-6 text-ink">
@@ -199,4 +201,19 @@ export default async function TripDetailPage(props: PageProps<"/trips/[id]">) {
       </p>
     </article>
   );
+}
+
+function riderNameFrom(value: string): string {
+  const name = value.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 60) {
+    return "";
+  }
+  return name;
+}
+
+function seatCountFrom(value: string): number | null {
+  if (!/^[1-8]$/.test(value)) {
+    return null;
+  }
+  return Number(value);
 }

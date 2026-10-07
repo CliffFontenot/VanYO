@@ -54,6 +54,10 @@ export function isStripeSessionId(value: string): boolean {
   return STRIPE_SESSION_ID_PATTERN.test(value);
 }
 
+export function isPaymentId(value: string): boolean {
+  return PAYMENT_ID_PATTERN.test(value);
+}
+
 export function isPaymentSubject(value: string): value is PaymentSubject {
   return (PAYMENT_SUBJECTS as readonly string[]).includes(value);
 }
