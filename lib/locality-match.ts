@@ -2,15 +2,14 @@ import { LOCALITY_PASS_METERS, localityNearLabel, type Locality } from "@/lib/lo
 import { distanceMeters } from "@/lib/phone-position";
 import {
   boundsMiss,
-  buildGeometry,
   closestOnRoute,
   gapAfter,
   geometriesForTrips,
+  geometryForStops,
   passMeters,
   type GeoStop,
   type RouteGeometry,
 } from "@/lib/route-geometry";
-import { readCachedRoadPaths, pathCacheKey, roadCacheKey } from "@/lib/osm";
 import type { SearchEnd } from "@/lib/trip-match";
 
 export const DEMAND_STOP_METERS = 500;
@@ -128,20 +127,7 @@ export async function prefillPickup(
   if (geos.length < 2) {
     return null;
   }
-  const first = geos[0];
-  const last = geos[geos.length - 1];
-  if (!first || !last) {
-    return null;
-  }
-  let paths: LatLngList[] = [];
-  try {
-    const keys = [roadCacheKey(first, last), pathCacheKey(first, last)];
-    const cached = await readCachedRoadPaths(keys);
-    paths = keys.flatMap((key) => cached.get(key) ?? []);
-  } catch {
-    console.error("[geo] cache read failed");
-  }
-  const geometry = buildGeometry(geos, paths);
+  const geometry = await geometryForStops(geos);
   if (!geometry) {
     return null;
   }
@@ -175,8 +161,6 @@ export async function legForListedTrip(
   }
   return matchLocalityLeg(geometry, from, to);
 }
-
-type LatLngList = readonly { latitude: number; longitude: number }[];
 
 function pointOf(end: SearchEnd): PointEnd | null {
   if (end.kind !== "locality" || end.latitude == null || end.longitude == null) {
