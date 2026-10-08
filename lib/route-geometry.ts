@@ -8,7 +8,7 @@ import { closestPointOnPath, locateOnPath, pathBounds, type LatLng, type PathBou
 import { shownStops } from "@/lib/route-stops";
 
 const GEO_TTL_MS = 2 * 60 * 1000;
-/** A cached driving line is used only when every stop sits on it. */
+/** A cached driving line is used for one leg only when both of that leg's stops sit on it. */
 const PATH_FIT_METERS = 3_000;
 const BOUNDS_PAD_METERS = 2_200;
 
@@ -151,11 +151,7 @@ export async function geometriesForLists(
   if (pending.length === 0) {
     return result;
   }
-  const keys = pending.flatMap((item) => {
-    const first = item.stops[0] as GeoStop;
-    const last = item.stops[item.stops.length - 1] as GeoStop;
-    return [roadCacheKey(first, last), pathCacheKey(first, last)];
-  });
+  const keys = pending.flatMap((item) => legCacheKeys(item.stops));
   const missingPairs: [GeoStop, GeoStop][] = [];
   let cached = new Map<string, LatLng[][]>();
   try {
@@ -164,27 +160,40 @@ export async function geometriesForLists(
     console.error("[geo] cache read failed");
   }
   for (const item of pending) {
-    const first = item.stops[0];
-    const last = item.stops[item.stops.length - 1];
-    if (!first || !last) {
+    const built = geometryFromLegs(item.stops, cached);
+    if (!built) {
       continue;
     }
-    const paths = [...(cached.get(roadCacheKey(first, last)) ?? []), ...(cached.get(pathCacheKey(first, last)) ?? [])];
-    const geometry = buildGeometry(item.stops, paths);
-    if (!geometry) {
-      continue;
-    }
-    if (paths.length === 0) {
-      // Straight lines between stops: cheap to rebuild, so not cached. Fetch the road line for next time.
-      missingPairs.push([first, last]);
-    } else {
-      cache.set(item.signature, { at: now, geometry });
+    if (built.missing.length === 0) {
+      cache.set(item.signature, { at: now, geometry: built.geometry });
       trimCache(cache);
+    } else {
+      // A straight leg is cheap to rebuild, so it is not cached. The road line is fetched for next time.
+      missingPairs.push(...built.missing);
     }
-    result.set(item.key, geometry);
+    result.set(item.key, built.geometry);
   }
   scheduleRoadWarm(missingPairs);
   return result;
+}
+
+/** One route, for a driver pin. Same leg rules as search. */
+export async function geometryForStops(stops: readonly GeoStop[]): Promise<RouteGeometry | null> {
+  if (stops.length < 2) {
+    return null;
+  }
+  let cached = new Map<string, LatLng[][]>();
+  try {
+    cached = await readCachedRoadPaths(legCacheKeys(stops));
+  } catch {
+    console.error("[geo] cache read failed");
+  }
+  const built = geometryFromLegs(stops, cached);
+  if (!built) {
+    return null;
+  }
+  scheduleRoadWarm(built.missing);
+  return built.geometry;
 }
 
 const WARM_RETRY_MS = 6 * 60 * 60 * 1000;
@@ -234,43 +243,97 @@ function scheduleRoadWarm(pairs: readonly [GeoStop, GeoStop][]): void {
   }
 }
 
-export function buildGeometry(stops: readonly GeoStop[], cachedPaths: readonly (readonly LatLng[])[]): RouteGeometry | null {
+/**
+ * The bus visits every stop in order. Each leg uses a cached driving line between
+ * those two stops when one fits, otherwise the straight line. A line from the first
+ * stop to the last is not the route: it can miss a stop the bus actually makes.
+ */
+function geometryFromLegs(
+  stops: readonly GeoStop[],
+  cached: ReadonlyMap<string, readonly (readonly LatLng[])[]>,
+): { geometry: RouteGeometry; missing: [GeoStop, GeoStop][] } | null {
   if (stops.length < 2) {
     return null;
   }
-  const straight = stops.map((stop) => ({ latitude: stop.latitude, longitude: stop.longitude }));
-  const path = choosePath(stops, straight, cachedPaths);
+  const path: LatLng[] = [];
+  const missing: [GeoStop, GeoStop][] = [];
+  for (let index = 0; index < stops.length - 1; index += 1) {
+    const start = stops[index];
+    const end = stops[index + 1];
+    if (!start || !end) {
+      continue;
+    }
+    const leg = legLine(start, end, cached);
+    if (!leg.road) {
+      missing.push([start, end]);
+    }
+    for (const point of leg.points) {
+      const previous = path[path.length - 1];
+      if (previous && distanceMeters(previous, point) < 1) {
+        continue;
+      }
+      path.push(point);
+    }
+  }
+  if (path.length < 2) {
+    return null;
+  }
   const bounds = paddedBounds(path, BOUNDS_PAD_METERS);
   if (!bounds) {
     return null;
   }
-  return { path, bounds, stops: [...stops] };
+  return { geometry: { path, bounds, stops: [...stops] }, missing };
 }
 
-function choosePath(
-  stops: readonly GeoStop[],
-  straight: LatLng[],
-  cachedPaths: readonly (readonly LatLng[])[],
-): LatLng[] {
-  let best: LatLng[] | null = null;
-  let bestMax = PATH_FIT_METERS;
-  for (const path of cachedPaths) {
-    if (path.length < 2) {
+function legCacheKeys(stops: readonly LatLng[]): string[] {
+  const keys: string[] = [];
+  for (let index = 0; index < stops.length - 1; index += 1) {
+    const start = stops[index];
+    const end = stops[index + 1];
+    if (!start || !end) {
       continue;
     }
-    let max = 0;
-    for (const stop of stops) {
-      const distance = locateOnPath(stop, path).distance;
-      if (distance > max) {
-        max = distance;
+    keys.push(roadCacheKey(start, end), pathCacheKey(start, end));
+  }
+  return keys;
+}
+
+function legLine(
+  start: GeoStop,
+  end: GeoStop,
+  cached: ReadonlyMap<string, readonly (readonly LatLng[])[]>,
+): { road: boolean; points: LatLng[] } {
+  const straight = [
+    { latitude: start.latitude, longitude: start.longitude },
+    { latitude: end.latitude, longitude: end.longitude },
+  ];
+  let best: LatLng[] | null = null;
+  let bestMax = PATH_FIT_METERS;
+  for (const key of [roadCacheKey(start, end), pathCacheKey(start, end)]) {
+    for (const path of cached.get(key) ?? []) {
+      if (path.length < 2) {
+        continue;
       }
-    }
-    if (max <= bestMax) {
-      best = [...path];
+      const max = Math.max(locateOnPath(start, path).distance, locateOnPath(end, path).distance);
+      if (max > bestMax) {
+        continue;
+      }
+      best = orientLeg(path, start, end);
       bestMax = max;
     }
   }
-  return best ?? straight;
+  return best ? { road: true, points: best } : { road: false, points: straight };
+}
+
+/** Keep the line running from the earlier stop toward the later one. */
+function orientLeg(path: readonly LatLng[], start: LatLng, end: LatLng): LatLng[] {
+  const points = [...path];
+  const startAlong = locateOnPath(start, points).along;
+  const endAlong = locateOnPath(end, points).along;
+  if (endAlong + 1 < startAlong) {
+    points.reverse();
+  }
+  return points;
 }
 
 function paddedBounds(path: readonly LatLng[], padMeters: number): PathBounds | null {
